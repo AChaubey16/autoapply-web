@@ -1,15 +1,26 @@
-import type { AutofillPayload } from '@shared/types/api';
+import type { AutofillPayload, SubscriptionStatus } from '@shared/types/api';
 
 const API_BASE_URL = 'http://localhost:8080/api/v1';
 
 type ExtensionRequest =
   | { type: 'SAVE_TOKEN'; token: string | null }
   | { type: 'GET_STATUS' }
+  | { type: 'GET_BILLING_STATUS' }
   | { type: 'TRIGGER_AUTOFILL'; applicationId: string; tabId: number };
 
 async function getStoredToken(): Promise<string | null> {
   const data = await chrome.storage.local.get('autoapply_jwt');
   return typeof data.autoapply_jwt === 'string' ? data.autoapply_jwt : null;
+}
+
+async function fetchBillingStatus(token: string): Promise<SubscriptionStatus> {
+  const res = await fetch(`${API_BASE_URL}/billing/status`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) {
+    throw new Error(`Billing status failed (${res.status})`);
+  }
+  return (await res.json()) as SubscriptionStatus;
 }
 
 async function fetchAutofillPayload(
@@ -24,6 +35,9 @@ async function fetchAutofillPayload(
       },
     }
   );
+  if (res.status === 402) {
+    throw new Error('QUOTA_EXCEEDED');
+  }
   if (!res.ok) {
     throw new Error(`Backend returned ${res.status}`);
   }
@@ -41,6 +55,21 @@ chrome.runtime.onMessage.addListener((msg: ExtensionRequest, _sender, sendRespon
   if (msg.type === 'GET_STATUS') {
     getStoredToken().then((token) => {
       sendResponse({ authenticated: Boolean(token) });
+    });
+    return true;
+  }
+
+  if (msg.type === 'GET_BILLING_STATUS') {
+    (async () => {
+      const token = await getStoredToken();
+      if (!token) {
+        sendResponse({ ok: false, billing: null });
+        return;
+      }
+      const billing = await fetchBillingStatus(token);
+      sendResponse({ ok: true, billing });
+    })().catch(() => {
+      sendResponse({ ok: false, billing: null });
     });
     return true;
   }

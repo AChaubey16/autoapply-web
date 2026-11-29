@@ -29,6 +29,22 @@
         border: 1px solid #e3ddd4;
         border-radius: 8px;
       }
+      .quota-card {
+        margin-top: 10px;
+        padding: 10px 12px;
+        background: #fff6f2;
+        border: 1px solid #d97757;
+        border-radius: 8px;
+        font-size: 12px;
+        display: none;
+      }
+      .quota-card a {
+        display: inline-block;
+        margin-top: 6px;
+        color: #9e3f24;
+        font-weight: 600;
+        text-decoration: underline;
+      }
       input {
         width: 100%;
         box-sizing: border-box;
@@ -50,6 +66,10 @@
         font-size: 12px;
         cursor: pointer;
       }
+      button:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
       button.secondary {
         background: #fdfbf7;
         color: #1f1b18;
@@ -64,6 +84,13 @@
   <body>
     <h1>AutoApply</h1>
     <div id="auth-state" class="muted">Checking session...</div>
+    <div id="plan-state" class="muted"></div>
+
+    <div id="quota-card" class="quota-card">
+      <div><strong>Monthly Free Limit Reached</strong></div>
+      <div>Upgrade to Yearly (₹2,000) or Lifetime (₹5,000) to continue auto-filling.</div>
+      <a href="http://localhost:5173/pricing" target="_blank" rel="noreferrer">Open Pricing</a>
+    </div>
 
     <div class="card">
       <div id="tab-info" class="muted">Inspecting active tab...</div>

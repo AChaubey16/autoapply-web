@@ -31,11 +31,11 @@ const SAMPLE_RESUME_TEXT = `${DEMO_RESUME.summary}
 Skills: ${DEMO_RESUME.skills.join(', ')}
 ${DEMO_RESUME.experience.flatMap((e) => e.bullets).join('\n')}`;
 
-const SAMPLE_JD_TEXT = DEMO_JOBS[0]?.description ?? '';
+const PRESET_JDS = DEMO_JOBS.slice(0, 3);
 
 export function AtsCheckerPage() {
   const [resumeText, setResumeText] = useState(SAMPLE_RESUME_TEXT);
-  const [jdText, setJdText] = useState(SAMPLE_JD_TEXT);
+  const [jdText, setJdText] = useState(PRESET_JDS[0]?.description ?? '');
 
   const analysis = useMemo(() => {
     const jdTerms = extractTerms(jdText);
@@ -53,7 +53,28 @@ export function AtsCheckerPage() {
 
     const total = jdTerms.length;
     const score = total === 0 ? 0 : Math.round((matched.length / total) * 100);
-    return { matched, missing, score, total };
+
+    const words = resumeText.trim().split(/\s+/).filter(Boolean).length;
+    const quantifiedHits = (resumeText.match(/\b\d+[%kKmMsSxX+]?\b/g) ?? []).length;
+    const checks = [
+      {
+        label: '1-page word budget (150–650 words)',
+        passed: words >= 60 && words <= 650,
+        detail: `${words} words`,
+      },
+      {
+        label: 'Quantified impact figures present',
+        passed: quantifiedHits >= 3,
+        detail: `${quantifiedHits} metrics found`,
+      },
+      {
+        label: 'Keyword overlap >= 60%',
+        passed: score >= 60,
+        detail: `${score}% overlap`,
+      },
+    ];
+
+    return { matched, missing, score, total, checks };
   }, [resumeText, jdText]);
 
   return (
@@ -67,6 +88,19 @@ export function AtsCheckerPage() {
             <p className="mt-2 text-base text-[var(--color-ink-2)]">
               Compare your resume text against any job description locally in your browser. No account required.
             </p>
+            <div className="mt-4 flex flex-wrap items-center gap-2 text-xs">
+              <span className="text-[var(--color-muted)]">Try sample JD:</span>
+              {PRESET_JDS.map((job) => (
+                <button
+                  key={job.id}
+                  type="button"
+                  onClick={() => setJdText(job.description ?? '')}
+                  className="px-2.5 py-1 rounded-[6px] border border-[var(--color-rule-2)] bg-[var(--color-cotton)] hover:border-[var(--color-ink)] cursor-pointer"
+                >
+                  {job.companySlug} · {job.title.split(',')[0]}
+                </button>
+              ))}
+            </div>
           </div>
           <div className="stock-card px-5 py-3 flex items-center gap-4">
             <div>
@@ -133,56 +167,80 @@ export function AtsCheckerPage() {
       </section>
 
       <section className="container-page mt-6 grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="stock-card p-5 lg:col-span-2">
-          <h2 className="text-base font-medium text-[var(--color-ink)] mb-4">Term breakdown</h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-            <div>
-              <div className="flex items-center gap-1.5 text-xs font-medium text-[var(--color-success)] mb-2">
-                <Check className="h-3.5 w-3.5" strokeWidth={2} />
-                <span>Present in resume ({analysis.matched.length})</span>
+        <div className="stock-card p-5 lg:col-span-2 space-y-6">
+          <div>
+            <h2 className="text-base font-medium text-[var(--color-ink)] mb-4">Term breakdown</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+              <div>
+                <div className="flex items-center gap-1.5 text-xs font-medium text-[var(--color-success)] mb-2">
+                  <Check className="h-3.5 w-3.5" strokeWidth={2} />
+                  <span>Present in resume ({analysis.matched.length})</span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {analysis.matched.length === 0 ? (
+                    <span className="text-xs text-[var(--color-muted)]">No overlapping terms yet.</span>
+                  ) : (
+                    analysis.matched.map((term) => (
+                      <span
+                        key={term}
+                        className="fig px-2 py-0.5 text-xs rounded-[4px] bg-[var(--color-success)]/10 text-[var(--color-success)] border border-[var(--color-success)]/25"
+                      >
+                        {term}
+                      </span>
+                    ))
+                  )}
+                </div>
               </div>
-              <div className="flex flex-wrap gap-1.5">
-                {analysis.matched.length === 0 ? (
-                  <span className="text-xs text-[var(--color-muted)]">No overlapping terms yet.</span>
-                ) : (
-                  analysis.matched.map((term) => (
-                    <span
-                      key={term}
-                      className="fig px-2 py-0.5 text-xs rounded-[4px] bg-[var(--color-success)]/10 text-[var(--color-success)] border border-[var(--color-success)]/25"
-                    >
-                      {term}
-                    </span>
-                  ))
-                )}
+
+              <div>
+                <div className="flex items-center gap-1.5 text-xs font-medium text-[var(--color-paid)] mb-2">
+                  <AlertTriangle className="h-3.5 w-3.5" strokeWidth={2} />
+                  <span>Missing from resume ({analysis.missing.length})</span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {analysis.missing.length === 0 ? (
+                    <span className="text-xs text-[var(--color-muted)]">No missing terms detected.</span>
+                  ) : (
+                    analysis.missing.map((term) => (
+                      <span
+                        key={term}
+                        className="fig px-2 py-0.5 text-xs rounded-[4px] bg-[var(--color-paid)]/10 text-[var(--color-paid)] border border-[var(--color-paid)]/25"
+                      >
+                        {term}
+                      </span>
+                    ))
+                  )}
+                </div>
               </div>
             </div>
+          </div>
 
-            <div>
-              <div className="flex items-center gap-1.5 text-xs font-medium text-[var(--color-paid)] mb-2">
-                <AlertTriangle className="h-3.5 w-3.5" strokeWidth={2} />
-                <span>Missing from resume ({analysis.missing.length})</span>
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {analysis.missing.length === 0 ? (
-                  <span className="text-xs text-[var(--color-muted)]">No missing terms detected.</span>
-                ) : (
-                  analysis.missing.map((term) => (
-                    <span
-                      key={term}
-                      className="fig px-2 py-0.5 text-xs rounded-[4px] bg-[var(--color-paid)]/10 text-[var(--color-paid)] border border-[var(--color-paid)]/25"
-                    >
-                      {term}
+          <div className="pt-4 border-t border-[var(--color-rule)]">
+            <h3 className="text-sm font-medium text-[var(--color-ink)] mb-3">
+              Structural ATS readiness
+            </h3>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+              {analysis.checks.map((c) => (
+                <div
+                  key={c.label}
+                  className="p-3 rounded-[6px] border border-[var(--color-rule)] bg-[var(--color-paper)]"
+                >
+                  <div className="font-medium text-[var(--color-ink)]">{c.label}</div>
+                  <div className="mt-1 flex items-center justify-between">
+                    <span className="fig text-[var(--color-muted)]">{c.detail}</span>
+                    <span className={c.passed ? 'text-[var(--color-success)] font-medium' : 'text-[var(--color-paid)] font-medium'}>
+                      {c.passed ? 'Pass' : 'Review'}
                     </span>
-                  ))
-                )}
-              </div>
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
         </div>
 
         <div className="stock-card p-5 flex flex-col justify-between gap-4">
           <div>
-            <span className="coral-stamp">Ready to tailor</span>
+            <span className="coral-stamp">1 free monthly credit</span>
             <h2 className="mt-3 text-lg font-medium text-[var(--color-ink)]">
               Auto-tailor your master resume for each role
             </h2>

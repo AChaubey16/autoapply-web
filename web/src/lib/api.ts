@@ -4,10 +4,13 @@ import type {
   AtsVaultPayload,
   AuthResponse,
   AutofillPayload,
+  CheckoutResponse,
   JobSummary,
   MasterResumeJson,
   PageResponse,
+  PlanType,
   PreferencesPayload,
+  SubscriptionStatus,
   UserProfile,
 } from '@shared/types/api';
 import {
@@ -16,6 +19,7 @@ import {
   DEMO_JOBS,
   DEMO_PREFERENCES,
   DEMO_RESUME,
+  DEMO_SUBSCRIPTION,
   DEMO_VAULT,
   paginateDemo,
 } from './demoData';
@@ -62,6 +66,20 @@ export class ApiError extends Error {
   }
 }
 
+type QuotaListener = () => void;
+const quotaListeners = new Set<QuotaListener>();
+
+export function subscribeQuotaExceeded(listener: QuotaListener): () => void {
+  quotaListeners.add(listener);
+  return () => {
+    quotaListeners.delete(listener);
+  };
+}
+
+export function triggerQuotaExceeded(): void {
+  quotaListeners.forEach((listener) => listener());
+}
+
 async function request<T>(
   path: string,
   options: RequestInit = {},
@@ -83,8 +101,16 @@ async function request<T>(
     headers,
   });
 
+  if (res.status === 402) {
+    triggerQuotaExceeded();
+    throw new ApiError('QUOTA_EXCEEDED', 402);
+  }
+
   if (!res.ok) {
     const text = await res.text().catch(() => '');
+    if (text.includes('QUOTA_EXCEEDED')) {
+      triggerQuotaExceeded();
+    }
     throw new ApiError(text || `Request failed (${res.status})`, res.status);
   }
 
@@ -283,6 +309,61 @@ export const api = {
         vault: DEMO_VAULT,
         pdfFilename: `${resume.name.toLowerCase().replace(/\s+/g, '-')}-resume.pdf`,
         screeningAnswers: DEFAULT_SCREENING_ANSWERS,
+      };
+    }
+  },
+
+  async getBillingStatus(): Promise<SubscriptionStatus> {
+    try {
+      return await request<SubscriptionStatus>('/billing/status', {}, true);
+    } catch {
+      try {
+        const raw = localStorage.getItem('autoapply_demo_plan');
+        if (raw) return JSON.parse(raw) as SubscriptionStatus;
+      } catch {
+        // ignore malformed local cache
+      }
+      return DEMO_SUBSCRIPTION;
+    }
+  },
+
+  async createCheckout(
+    planType: Exclude<PlanType, 'FREE'>
+  ): Promise<CheckoutResponse> {
+    try {
+      return await request<CheckoutResponse>(
+        '/billing/checkout',
+        {
+          method: 'POST',
+          body: JSON.stringify({ planType }),
+        },
+        true
+      );
+    } catch {
+      const next: SubscriptionStatus =
+        planType === 'YEARLY'
+          ? {
+              planType: 'YEARLY',
+              monthlyUsed: 0,
+              monthlyLimit: null,
+              remainingApplications: null,
+              renewsAt: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString(),
+              isActive: true,
+            }
+          : {
+              planType: 'LIFETIME',
+              monthlyUsed: 0,
+              monthlyLimit: null,
+              remainingApplications: null,
+              renewsAt: null,
+              isActive: true,
+            };
+      localStorage.setItem('autoapply_demo_plan', JSON.stringify(next));
+      return {
+        checkoutUrl: null,
+        provider: 'DEMO',
+        planType,
+        activated: true,
       };
     }
   },

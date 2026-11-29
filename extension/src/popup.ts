@@ -1,12 +1,21 @@
+import type { SubscriptionStatus } from '@shared/types/api';
+
 const authStateEl = document.getElementById('auth-state');
+const planStateEl = document.getElementById('plan-state');
+const quotaCardEl = document.getElementById('quota-card');
 const tabInfoEl = document.getElementById('tab-info');
 const appIdInput = document.getElementById('app-id') as HTMLInputElement | null;
-const fillBtn = document.getElementById('fill-btn');
+const fillBtn = document.getElementById('fill-btn') as HTMLButtonElement | null;
 const syncBtn = document.getElementById('sync-btn');
 const statusEl = document.getElementById('status');
 
 function setStatus(text: string): void {
   if (statusEl) statusEl.textContent = text;
+}
+
+function showQuotaExhausted(): void {
+  if (quotaCardEl) quotaCardEl.style.display = 'block';
+  if (fillBtn) fillBtn.disabled = true;
 }
 
 async function refreshSession(): Promise<void> {
@@ -17,6 +26,26 @@ async function refreshSession(): Promise<void> {
     authStateEl.textContent = res.authenticated
       ? 'Session synced with AutoApply.'
       : 'Not signed in. Open AutoApply web app and click Sync JWT.';
+  }
+
+  if (res.authenticated) {
+    const billingRes = (await chrome.runtime.sendMessage({
+      type: 'GET_BILLING_STATUS',
+    })) as { ok?: boolean; billing?: SubscriptionStatus | null };
+    const billing = billingRes.billing;
+    if (billing && planStateEl) {
+      if (billing.planType === 'FREE') {
+        const remaining = billing.remainingApplications ?? 0;
+        planStateEl.textContent = `Free Plan: ${remaining}/1 monthly application remaining`;
+        if (remaining <= 0) {
+          showQuotaExhausted();
+        }
+      } else if (billing.planType === 'LIFETIME') {
+        planStateEl.textContent = 'Lifetime Member · Unlimited';
+      } else {
+        planStateEl.textContent = 'Pro Yearly · Unlimited';
+      }
+    }
   }
 }
 
@@ -79,6 +108,9 @@ fillBtn?.addEventListener('click', async () => {
     setStatus(
       `Filled ${res.fillResult.filledFields} fields. ${res.fillResult.haltedReason ?? ''}`
     );
+  } else if (res.error === 'QUOTA_EXCEEDED') {
+    showQuotaExhausted();
+    setStatus('Monthly free limit reached.');
   } else {
     setStatus(res.error ?? 'Autofill failed.');
   }

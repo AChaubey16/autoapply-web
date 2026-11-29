@@ -1,12 +1,15 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/lib/auth';
 
 export function AuthPage() {
   const { login, signup } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
 
-  const [mode, setMode] = useState<'login' | 'signup'>('login');
+  const [mode, setMode] = useState<'login' | 'signup'>(
+    searchParams.get('mode') === 'signup' ? 'signup' : 'login'
+  );
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -23,7 +26,8 @@ export function AuthPage() {
         navigate('/dashboard');
       } else {
         await signup(email, password, fullName);
-        navigate('/onboarding');
+        const selectedJob = searchParams.get('job');
+        navigate(selectedJob ? `/onboarding?job=${encodeURIComponent(selectedJob)}` : '/onboarding');
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Authentication failed');
@@ -72,7 +76,7 @@ export function AuthPage() {
         <p className="mt-1.5 text-sm text-[var(--color-muted)]">
           {mode === 'login'
             ? 'Access your tailored resumes, pipeline queue, and extension sync.'
-            : 'Start with your master resume and ATS vault.'}
+            : 'Create your account, then build a profile so we can find roles that fit you.'}
         </p>
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">

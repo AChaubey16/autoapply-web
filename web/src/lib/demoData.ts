@@ -6,12 +6,22 @@ import type {
   PageResponse,
   PreferencesPayload,
   ScreeningQuestionAnswer,
+  SubscriptionStatus,
 } from '@shared/types/api';
+
+export const DEMO_SUBSCRIPTION: SubscriptionStatus = {
+  planType: 'FREE',
+  monthlyUsed: 0,
+  monthlyLimit: 1,
+  remainingApplications: 1,
+  renewsAt: null,
+  isActive: true,
+};
 
 export const DEMO_RESUME: MasterResumeJson = {
   name: 'Aarav Mehta',
   email: 'aarav.mehta@example.dev',
-  phone: '+1 (415) 555-0192',
+  phone: '+91 98765 43210',
   summary:
     'Backend and distributed systems engineer with 5 years building Go, Java, and PostgreSQL pipelines at high-throughput SaaS companies.',
   experience: [
@@ -227,14 +237,14 @@ export const DEMO_APPLICATIONS: ApplicationSummary[] = [
 
 export const DEMO_PREFERENCES: PreferencesPayload = {
   targetRoles: ['Backend Engineer', 'Distributed Systems Engineer', 'Staff Software Engineer'],
-  locations: ['San Francisco, CA', 'New York, NY', 'Remote'],
+  locations: ['Bengaluru', 'Hyderabad', 'Remote'],
   remoteOnly: false,
-  minSalary: 175000,
-  noticePeriodDays: 14,
+  minSalary: 1800000,
+  noticePeriodDays: 30,
 };
 
 export const DEMO_VAULT: AtsVaultPayload = {
-  workAuthorization: 'Authorized to work in the US (Citizen / PR)',
+  workAuthorization: 'Authorized to work in India',
   requiresSponsorship: false,
   linkedinUrl: 'https://linkedin.com/in/aarav-mehta',
   githubUrl: 'https://github.com/aaravmehta',

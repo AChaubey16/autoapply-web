@@ -9,12 +9,12 @@
   --color-error: oklch(52% 0.19 27); --color-success: oklch(50% 0.12 150);
   --container: 1440px; --gutter: 64px; --gap-columns: 32px; --section-gap-s: 120px; --section-gap: 144px; --section-gap-l: 176px;
   --z-base: 1; --z-raised: 10; --z-dropdown: 100; --z-sticky: 200; --z-sticky-nav: 300; --z-modal: 400; --z-toast: 500; --z-tooltip: 600;
-  --color-paper: oklch(97% 0.006 55); --color-paper-2: oklch(94.5% 0.007 55); --color-paper-3: oklch(91.5% 0.009 55);
-  --color-ink: oklch(21% 0.012 38); --color-ink-2: oklch(29% 0.013 40); --color-muted: oklch(47% 0.013 45);
-  --color-rule: oklch(87% 0.009 55); --color-rule-2: oklch(81% 0.011 55);
-  --color-accent: oklch(74% 0.125 30); --color-accent-ink: oklch(21% 0.012 38); --color-accent-2: oklch(54% 0.165 29); --color-focus: oklch(54% 0.17 30);
-  --color-cotton: oklch(98.8% 0.0045 80); --color-desk: oklch(94.3% 0.008 64); --color-print: oklch(23% 0.012 38);
-  --color-board: oklch(22% 0.011 40); --color-board-type: oklch(96.5% 0.006 70); --color-paid: oklch(55.5% 0.15 33);
+  --color-paper: #f8f8f6; --color-paper-2: #f0f1ef; --color-paper-3: #e8eae7;
+  --color-ink: #18211f; --color-ink-2: #36413d; --color-muted: #68736e;
+  --color-rule: #e0e4df; --color-rule-2: #cbd2cc;
+  --color-accent: #e06b4c; --color-accent-ink: #18211f; --color-accent-2: #bf5037; --color-focus: #b84f36;
+  --color-cotton: #ffffff; --color-desk: #edf2ef; --color-print: #18211f;
+  --color-board: #1d3830; --color-board-type: #f8f8f6; --color-paid: #c35438;
   --tex-cotton: url("cotton.svg"); --tex-desk: url("felt.svg");
   --shade: 32% 0.03 50; --lit: 100% 0.005 80; --deep: 7% 0.01 40;
   --font-display: "General Sans", ui-sans-serif, system-ui, sans-serif; --font-body: var(--font-display);

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
-import { FileText, LogOut } from 'lucide-react';
+import { BriefcaseBusiness, LogOut } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 
 const navLinkClass = ({ isActive }: { isActive: boolean }) =>
@@ -16,30 +16,30 @@ export function Shell({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-screen flex flex-col bg-[var(--color-paper)] text-[var(--color-ink)]">
-      <header className="sticky top-0 z-[var(--z-sticky-nav)] border-b border-[var(--color-rule)] bg-[var(--color-paper)]/95 backdrop-blur-xs">
+      <header className="site-header sticky top-0 z-[var(--z-sticky-nav)] border-b border-[var(--color-rule)] bg-[var(--color-paper)]/95 backdrop-blur-xs">
         <div className="container-page h-14 flex items-center justify-between gap-4">
           <div className="flex items-center gap-6">
             <Link
-              to="/jobs"
+              to="/"
               className="flex items-center gap-2 text-[var(--color-ink)] font-semibold tracking-tight text-base"
             >
-              <span className="inline-flex h-7 w-7 items-center justify-center rounded-[6px] bg-[var(--color-board)] text-[var(--color-board-type)]">
-                <FileText className="h-4 w-4" strokeWidth={1.75} />
+              <span className="brand-mark inline-flex h-8 w-8 items-center justify-center rounded-[8px] bg-[var(--color-board)] text-[var(--color-board-type)]">
+                <BriefcaseBusiness className="h-4 w-4" strokeWidth={1.75} />
               </span>
-              <span>AutoApply</span>
+              <span>autoapply<span className="brand-period">.</span></span>
             </Link>
             <nav aria-label="Primary" className="hidden md:flex items-center gap-1">
               <NavLink to="/jobs" className={navLinkClass}>
-                Jobs
+                Find jobs
+              </NavLink>
+              <NavLink to="/pricing" className={navLinkClass}>
+                Pricing
               </NavLink>
               <NavLink to="/tools/ats-checker" className={navLinkClass}>
-                ATS Checker
+                Resume checker
               </NavLink>
               <NavLink to="/dashboard" className={navLinkClass}>
-                Dashboard
-              </NavLink>
-              <NavLink to="/onboarding" className={navLinkClass}>
-                Onboarding
+                My applications
               </NavLink>
             </nav>
           </div>
@@ -70,8 +70,9 @@ export function Shell({ children }: { children: ReactNode }) {
                 >
                   Sign in
                 </Link>
-                <Link to="/onboarding" className="btn-ink min-h-8 px-3.5 text-sm">
-                  Start setup
+                <span className="india-pill">India <span>·</span> ₹ INR</span>
+                <Link to="/auth?mode=signup" className="btn-ink min-h-9 px-4 text-sm">
+                  Get started free
                 </Link>
               </>
             )}
@@ -81,22 +82,53 @@ export function Shell({ children }: { children: ReactNode }) {
 
       <main className="flex-1">{children}</main>
 
-      <footer className="border-t border-[var(--color-rule)] bg-[var(--color-paper)] py-8 mt-16">
-        <div className="container-page flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-sm text-[var(--color-muted)]">
-          <div className="flex items-center gap-4">
-            <span className="font-medium text-[var(--color-ink)]">AutoApply</span>
-            <span>Greenhouse, Lever, Ashby, and Workday pipeline</span>
+      <footer className="border-t border-[var(--color-rule)] bg-[var(--color-paper-2)]/50 py-12 mt-16">
+        <div className="container-page space-y-10">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-8 text-sm">
+            <div className="col-span-2 sm:col-span-3 lg:col-span-2 space-y-3">
+              <Link to="/" className="inline-flex items-center gap-2 font-semibold text-[var(--color-ink)]">
+                <span className="inline-flex h-6 w-6 items-center justify-center rounded-[5px] bg-[var(--color-board)] text-[var(--color-board-type)]">
+                  <BriefcaseBusiness className="h-3.5 w-3.5" strokeWidth={1.75} />
+                </span>
+                <span>autoapply<span className="brand-period">.</span></span>
+              </Link>
+              <p className="text-xs text-[var(--color-ink-2)] max-w-sm leading-relaxed">
+                Find work that fits. Discover roles across company career pages, tailor your resume to each opportunity and keep the final application in your hands.
+              </p>
+            </div>
+
+            <div className="space-y-2.5">
+              <div className="text-xs font-semibold text-[var(--color-ink)]">Explore</div>
+              <ul className="space-y-2 text-xs text-[var(--color-muted)]">
+                <li><Link to="/jobs" className="hover:text-[var(--color-ink)]">Find matching roles</Link></li>
+                <li><Link to="/auth?mode=signup" className="hover:text-[var(--color-ink)]">Create your profile</Link></li>
+                <li><Link to="/dashboard" className="hover:text-[var(--color-ink)]">Track applications</Link></li>
+                <li><Link to="/pricing" className="hover:text-[var(--color-ink)]">Plans for your search</Link></li>
+              </ul>
+            </div>
+
+            <div className="space-y-2.5">
+              <div className="text-xs font-semibold text-[var(--color-ink)]">Free tools</div>
+              <ul className="space-y-2 text-xs text-[var(--color-muted)]">
+                <li><Link to="/tools/ats-checker" className="hover:text-[var(--color-ink)]">Resume keyword checker</Link></li>
+                <li><Link to="/jobs" className="hover:text-[var(--color-ink)]">Company career pages</Link></li>
+                <li><Link to="/auth?mode=signup" className="hover:text-[var(--color-ink)]">Application profile</Link></li>
+              </ul>
+            </div>
+
+            <div className="space-y-2.5">
+              <div className="text-xs font-semibold text-[var(--color-ink)]">Your account</div>
+              <ul className="space-y-2 text-xs text-[var(--color-muted)]">
+                <li><Link to="/auth" className="hover:text-[var(--color-ink)]">Sign in</Link></li>
+                <li><Link to="/settings/billing" className="hover:text-[var(--color-ink)]">Billing settings</Link></li>
+                <li><Link to="/pricing" className="hover:text-[var(--color-ink)]">Pricing in ₹ INR</Link></li>
+              </ul>
+            </div>
           </div>
-          <div className="flex items-center gap-5">
-            <Link to="/jobs" className="hover:text-[var(--color-ink)]">
-              Directory
-            </Link>
-            <Link to="/tools/ats-checker" className="hover:text-[var(--color-ink)]">
-              ATS Checker
-            </Link>
-            <Link to="/dashboard" className="hover:text-[var(--color-ink)]">
-              Dashboard
-            </Link>
+
+          <div className="pt-6 border-t border-[var(--color-rule)] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-[var(--color-muted)]">
+            <span>AutoApply · A calmer way to find your next role</span>
+            <span>Made for job seekers across India</span>
           </div>
         </div>
       </footer>

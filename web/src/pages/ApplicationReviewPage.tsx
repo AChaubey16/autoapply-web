@@ -2,9 +2,10 @@ import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Check, ExternalLink } from 'lucide-react';
-import { api, getCachedResume } from '@/lib/api';
+import { api, getCachedResume, triggerQuotaExceeded } from '@/lib/api';
 import { DEFAULT_SCREENING_ANSWERS } from '@/lib/demoData';
 import { queryKeys } from '@/lib/queryKeys';
+import { useSubscriptionStatus } from '@/lib/useSubscriptionStatus';
 import type { MasterResumeJson, ScreeningQuestionAnswer } from '@shared/types/api';
 
 const JD_KEYWORDS = [
@@ -23,6 +24,7 @@ const JD_KEYWORDS = [
 export function ApplicationReviewPage() {
   const { id = 'app-001' } = useParams<{ id: string }>();
   const queryClient = useQueryClient();
+  const { isFreeExhausted } = useSubscriptionStatus();
 
   const [centerTab, setCenterTab] = useState<'diff' | 'pdf'>('diff');
   const [answers, setAnswers] = useState<ScreeningQuestionAnswer[]>(DEFAULT_SCREENING_ANSWERS);
@@ -325,7 +327,13 @@ export function ApplicationReviewPage() {
             <button
               type="button"
               disabled={approveMutation.isPending}
-              onClick={() => approveMutation.mutate()}
+              onClick={() => {
+                if (isFreeExhausted) {
+                  triggerQuotaExceeded();
+                  return;
+                }
+                approveMutation.mutate();
+              }}
               className="btn-ink w-full"
             >
               <Check className="h-4 w-4" strokeWidth={1.75} />

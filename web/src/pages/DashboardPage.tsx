@@ -2,8 +2,9 @@ import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 import { Check, ExternalLink, X } from 'lucide-react';
-import { api } from '@/lib/api';
+import { api, triggerQuotaExceeded } from '@/lib/api';
 import { queryKeys } from '@/lib/queryKeys';
+import { useSubscriptionStatus } from '@/lib/useSubscriptionStatus';
 import type { ApplicationStatus } from '@shared/types/api';
 
 const STATUS_TABS: Array<{ label: string; value: string }> = [
@@ -19,6 +20,7 @@ const DAILY_CAP = 15;
 export function DashboardPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { data: subStatus } = useSubscriptionStatus();
 
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [executionMode, setExecutionMode] = useState<'copilot' | 'autopilot'>('copilot');
@@ -87,7 +89,44 @@ export function DashboardPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          {subStatus?.planType === 'LIFETIME' ? (
+            <Link
+              to="/settings/billing"
+              className="coral-stamp hover:opacity-80"
+            >
+              Lifetime Member
+            </Link>
+          ) : subStatus?.planType === 'YEARLY' ? (
+            <Link
+              to="/settings/billing"
+              className="px-2.5 py-1 rounded-[6px] border border-[var(--color-rule-2)] bg-[var(--color-cotton)] fig text-xs text-[var(--color-ink-2)]"
+            >
+              Pro Yearly (Renews{' '}
+              {subStatus.renewsAt
+                ? new Date(subStatus.renewsAt).toLocaleDateString('en-GB', {
+                    day: '2-digit',
+                    month: 'short',
+                    year: 'numeric',
+                  })
+                : 'Annual'}
+              )
+            </Link>
+          ) : (
+            <div className="flex items-center gap-2 px-2.5 py-1 rounded-[6px] border border-[var(--color-rule-2)] bg-[var(--color-cotton)]">
+              <span className="fig text-xs text-[var(--color-ink-2)]">
+                Free Plan: {subStatus?.remainingApplications ?? 1}/1 monthly application remaining
+              </span>
+              <button
+                type="button"
+                onClick={() => triggerQuotaExceeded()}
+                className="btn-ink min-h-6 px-2.5 text-xs"
+              >
+                Upgrade
+              </button>
+            </div>
+          )}
+
           <span className="text-xs text-[var(--color-muted)]">Mode</span>
           <div className="groove-well p-1 inline-flex items-center gap-1" role="group" aria-label="Execution mode">
             <button
@@ -140,6 +179,22 @@ export function DashboardPage() {
           <div className="fig mt-1 text-2xl font-medium text-[var(--color-ink)]">
             {telemetry.avgScore}%
           </div>
+        </div>
+      </div>
+
+      <div className="stock-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+        <div className="text-[var(--color-ink-2)]">
+          <strong className="font-medium text-[var(--color-ink)]">Chrome Extension sync:</strong>{' '}
+          Open any Greenhouse, Lever, Ashby, or Workday application tab and click{' '}
+          <span className="fig">Sync JWT from Web Tab</span> in the AutoApply popup.
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <Link to="/onboarding" className="btn-card min-h-8 px-3 text-xs">
+            Edit Resume &amp; Vault
+          </Link>
+          <Link to="/settings/billing" className="btn-card min-h-8 px-3 text-xs">
+            Billing &amp; Quota
+          </Link>
         </div>
       </div>
 

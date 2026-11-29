@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Navigate, useNavigate } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Check, FileUp, Plus, Trash2 } from 'lucide-react';
 import { api, getCachedResume, setCachedResume } from '@/lib/api';
 import { DEMO_PREFERENCES, DEMO_VAULT } from '@/lib/demoData';
 import { queryKeys } from '@/lib/queryKeys';
+import { useAuth } from '@/lib/auth';
 import type {
   AtsVaultPayload,
   MasterResumeJson,
@@ -12,13 +13,14 @@ import type {
 } from '@shared/types/api';
 
 const STEPS = [
-  { id: 1, title: 'Resume Upload' },
-  { id: 2, title: 'Profile Review' },
-  { id: 3, title: 'Targeting Preferences' },
-  { id: 4, title: 'ATS & EEO Vault' },
+  { id: 1, title: 'Add your resume' },
+  { id: 2, title: 'Review your skills' },
+  { id: 3, title: 'Choose your next role' },
+  { id: 4, title: 'Application details' },
 ] as const;
 
 export function OnboardingPage() {
+  const { user, isLoading: isAuthLoading } = useAuth();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
@@ -94,12 +96,20 @@ export function OnboardingPage() {
     vaultMutation.mutate(vault);
   };
 
+  if (isAuthLoading) {
+    return <div className="container-page py-16 text-sm text-[var(--color-muted)]">Loading your account…</div>;
+  }
+
+  if (!user) {
+    return <Navigate to="/auth?mode=signup" replace />;
+  }
+
   return (
     <div className="container-page py-10 max-w-4xl">
       <div className="mb-8">
-        <h1 className="text-3xl font-semibold text-[var(--color-ink)]">Candidate setup</h1>
+        <h1 className="text-3xl font-semibold text-[var(--color-ink)]">Build your job match profile</h1>
         <p className="mt-1.5 text-sm text-[var(--color-muted)]">
-          Configure your master resume, role filters, and one-time ATS disclosures.
+          Add your experience, skills and job preferences. We use these details to find roles that fit you.
         </p>
 
         <ol className="mt-6 grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -132,9 +142,9 @@ export function OnboardingPage() {
 
       {step === 1 && (
         <div className="stock-card p-6 sm:p-8">
-          <h2 className="text-xl font-semibold text-[var(--color-ink)]">Upload master resume</h2>
+          <h2 className="text-xl font-semibold text-[var(--color-ink)]">Start with your resume</h2>
           <p className="mt-1 text-sm text-[var(--color-muted)]">
-            Accepted formats: PDF or DOCX. Extracted locally or via <code className="fig text-xs">/api/v1/resumes/upload</code>.
+            Upload a PDF or DOCX so we can understand your experience and skills. You can review everything before saving your profile.
           </p>
 
           <label
@@ -159,7 +169,7 @@ export function OnboardingPage() {
               Drop PDF or DOCX here, or click to browse
             </span>
             <span className="mt-1 text-xs text-[var(--color-muted)]">
-              Max 10 MB · Parsed into structured experience, projects, and skills
+              Max 10 MB · We’ll organise your experience, projects and skills for you to review
             </span>
             <input
               type="file"
@@ -193,7 +203,7 @@ export function OnboardingPage() {
           <div className="stock-card p-6">
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-xl font-semibold text-[var(--color-ink)]">
-                Structured profile review
+                Review your experience and skills
               </h2>
               <span className="fig text-xs text-[var(--color-muted)]">MasterResumeJSON</span>
             </div>
@@ -422,7 +432,8 @@ export function OnboardingPage() {
 
       {step === 3 && (
         <form onSubmit={handleSavePrefs} className="stock-card p-6 sm:p-8 space-y-5">
-          <h2 className="text-xl font-semibold text-[var(--color-ink)]">Targeting preferences</h2>
+          <h2 className="text-xl font-semibold text-[var(--color-ink)]">What kind of role are you looking for?</h2>
+          <p className="-mt-3 text-sm text-[var(--color-muted)]">Your target roles, location and salary range help us prioritise the most relevant jobs.</p>
 
           <div>
             <label htmlFor="pref-roles" className="block text-xs font-medium text-[var(--color-ink-2)] mb-1">
@@ -451,7 +462,7 @@ export function OnboardingPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label htmlFor="pref-salary" className="block text-xs font-medium text-[var(--color-ink-2)] mb-1">
-                Minimum salary / CTC (USD)
+                Minimum annual salary / CTC (₹ INR)
               </label>
               <input
                 id="pref-salary"
@@ -504,9 +515,9 @@ export function OnboardingPage() {
 
       {step === 4 && (
         <form onSubmit={handleSaveVault} className="stock-card p-6 sm:p-8 space-y-5">
-          <h2 className="text-xl font-semibold text-[var(--color-ink)]">ATS &amp; EEO vault</h2>
+          <h2 className="text-xl font-semibold text-[var(--color-ink)]">Application details</h2>
           <p className="text-sm text-[var(--color-muted)]">
-            Stored once and reused by the Chrome extension when populating Greenhouse, Lever, Ashby, and Workday forms.
+            Add profile links and common application answers once. Auto-fill can reuse them when you review a job application.
           </p>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

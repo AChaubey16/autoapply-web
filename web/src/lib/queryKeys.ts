@@ -11,4 +11,5 @@ export const queryKeys = {
   atsVault: ['vault', 'ats'] as const,
   applications: (params: { status?: string; page?: number }) => ['applications', params] as const,
   applicationDetail: (id: string) => ['applications', 'detail', id] as const,
+  subscriptionStatus: ['billing', 'status'] as const,
 };

@@ -132,3 +132,22 @@ export interface AutofillPayload {
   pdfFilename: string;
   screeningAnswers: ScreeningQuestionAnswer[];
 }
+
+export type PlanType = 'FREE' | 'YEARLY' | 'LIFETIME';
+
+export interface SubscriptionStatus {
+  planType: PlanType;
+  monthlyUsed: number;
+  monthlyLimit: number | null;
+  remainingApplications: number | null;
+  renewsAt: string | null;
+  isActive: boolean;
+}
+
+export interface CheckoutResponse {
+  checkoutUrl: string | null;
+  provider: 'RAZORPAY' | 'DODO' | 'DEMO';
+  planType: Exclude<PlanType, 'FREE'>;
+  activated: boolean;
+}
+
