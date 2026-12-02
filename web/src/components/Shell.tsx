@@ -14,13 +14,32 @@ export function Shell({ children }: { children: ReactNode }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
 
+  const links = user
+    ? [
+        { to: '/dashboard', label: 'Dashboard' },
+        { to: '/jobs', label: 'Find jobs' },
+        { to: '/tools/ats-checker', label: 'Resume checker' },
+        { to: '/settings/billing', label: 'Plan' },
+      ]
+    : [
+        { to: '/jobs', label: 'Find jobs' },
+        { to: '/pricing', label: 'Pricing' },
+        { to: '/tools/ats-checker', label: 'Resume checker' },
+      ];
+  const navLinks = links.map((l) => (
+    <NavLink key={l.to} to={l.to} className={navLinkClass}>
+      {l.label}
+    </NavLink>
+  ));
+
   return (
     <div className="min-h-screen flex flex-col bg-[var(--color-paper)] text-[var(--color-ink)]">
       <header className="site-header sticky top-0 z-[var(--z-sticky-nav)] border-b border-[var(--color-rule)] bg-[var(--color-paper)]/95 backdrop-blur-xs">
         <div className="container-page h-14 flex items-center justify-between gap-4">
           <div className="flex items-center gap-6">
             <Link
-              to="/"
+              to={user ? '/dashboard' : '/'}
+              aria-label={user ? 'AutoApply, your dashboard' : 'AutoApply home'}
               className="flex items-center gap-2 text-[var(--color-ink)] font-semibold tracking-tight text-base"
             >
               <span className="brand-mark inline-flex h-8 w-8 items-center justify-center rounded-[8px] bg-[var(--color-board)] text-[var(--color-board-type)]">
@@ -29,18 +48,7 @@ export function Shell({ children }: { children: ReactNode }) {
               <span>autoapply<span className="brand-period">.</span></span>
             </Link>
             <nav aria-label="Primary" className="hidden md:flex items-center gap-1">
-              <NavLink to="/jobs" className={navLinkClass}>
-                Find jobs
-              </NavLink>
-              <NavLink to="/pricing" className={navLinkClass}>
-                Pricing
-              </NavLink>
-              <NavLink to="/tools/ats-checker" className={navLinkClass}>
-                Resume checker
-              </NavLink>
-              <NavLink to="/dashboard" className={navLinkClass}>
-                My applications
-              </NavLink>
+              {navLinks}
             </nav>
           </div>
 
@@ -54,7 +62,7 @@ export function Shell({ children }: { children: ReactNode }) {
                   type="button"
                   onClick={() => {
                     logout();
-                    navigate('/jobs');
+                    navigate('/auth', { replace: true });
                   }}
                   className="btn-card min-h-8 px-3 text-xs"
                 >
@@ -78,10 +86,14 @@ export function Shell({ children }: { children: ReactNode }) {
             )}
           </div>
         </div>
+        <nav aria-label="Primary, compact" className="nav-row md:hidden">
+          <div className="container-page">{navLinks}</div>
+        </nav>
       </header>
 
       <main className="flex-1">{children}</main>
 
+      {!user && (
       <footer className="border-t border-[var(--color-rule)] bg-[var(--color-paper-2)]/50 py-12 mt-16">
         <div className="container-page space-y-10">
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-8 text-sm">
@@ -132,6 +144,7 @@ export function Shell({ children }: { children: ReactNode }) {
           </div>
         </div>
       </footer>
+      )}
     </div>
   );
 }

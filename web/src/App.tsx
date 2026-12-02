@@ -14,6 +14,8 @@ import { OnboardingPage } from '@/pages/OnboardingPage';
 import { DashboardPage } from '@/pages/DashboardPage';
 import { ApplicationReviewPage } from '@/pages/ApplicationReviewPage';
 import { AuthPage } from '@/pages/AuthPage';
+import { AuthCallbackPage } from '@/pages/AuthCallbackPage';
+import { GuestOnly, RequireAuth } from '@/components/RouteGuards';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -37,16 +39,20 @@ export function App() {
         <AuthProvider>
           <Shell>
             <Routes>
-              <Route path="/" element={<LandingPage />} />
+              <Route path="/" element={<GuestOnly><LandingPage /></GuestOnly>} />
               <Route path="/pricing" element={<PricingPage />} />
-              <Route path="/settings/billing" element={<BillingSettingsPage />} />
+              <Route path="/settings/billing" element={<RequireAuth><BillingSettingsPage /></RequireAuth>} />
               <Route path="/jobs" element={<JobsDirectoryPage />} />
               <Route path="/jobs/company/:companySlug" element={<JobsDirectoryPage />} />
               <Route path="/tools/ats-checker" element={<AtsCheckerPage />} />
-              <Route path="/auth" element={<AuthPage />} />
-              <Route path="/onboarding" element={<OnboardingPage />} />
-              <Route path="/dashboard" element={<DashboardPage />} />
-              <Route path="/applications/:id" element={<ApplicationReviewPage />} />
+              <Route path="/auth" element={<GuestOnly><AuthPage /></GuestOnly>} />
+              <Route path="/auth/callback" element={<AuthCallbackPage />} />
+              <Route path="/onboarding" element={<RequireAuth><OnboardingPage /></RequireAuth>} />
+              <Route path="/dashboard" element={<RequireAuth needsProfile><DashboardPage /></RequireAuth>} />
+              <Route
+                path="/applications/:id"
+                element={<RequireAuth needsProfile><ApplicationReviewPage /></RequireAuth>}
+              />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </Shell>
