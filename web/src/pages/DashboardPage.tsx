@@ -5,6 +5,7 @@ import { Check, ExternalLink, X } from 'lucide-react';
 import { api, triggerQuotaExceeded } from '@/lib/api';
 import { queryKeys } from '@/lib/queryKeys';
 import { useSubscriptionStatus } from '@/lib/useSubscriptionStatus';
+import { MatchOverview } from '@/components/MatchOverview';
 import type { ApplicationStatus } from '@shared/types/api';
 
 const STATUS_TABS: Array<{ label: string; value: string }> = [
@@ -79,11 +80,13 @@ export function DashboardPage() {
 
   return (
     <div className="container-page py-8 space-y-6">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <MatchOverview />
+
+      <div className="pipeline-head flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold text-[var(--color-ink)]">
+          <h2 className="pipeline-title">
             Application pipeline
-          </h1>
+          </h2>
           <p className="text-sm text-[var(--color-muted)]">
             Review tailored resumes, inspect bullet diffs, and dispatch approved applications.
           </p>

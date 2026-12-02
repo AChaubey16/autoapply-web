@@ -9,7 +9,6 @@ import {
   ChevronDown,
   CircleCheck,
   FileCheck2,
-  FileSearch,
   IndianRupee,
   MapPin,
   FileText,

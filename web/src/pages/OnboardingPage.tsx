@@ -1,9 +1,17 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, FileUp, Plus, Trash2 } from 'lucide-react';
-import { api, getCachedResume, setCachedResume } from '@/lib/api';
-import { DEMO_PREFERENCES, DEMO_VAULT } from '@/lib/demoData';
+import {
+  api,
+  ApiError,
+  DEMO_MODE,
+  isDemoSession,
+  markDemoProfileComplete,
+  readCachedResume,
+  setCachedResume,
+} from '@/lib/api';
+import { DEMO_RESUME } from '@/lib/demoData';
 import { queryKeys } from '@/lib/queryKeys';
 import { useAuth } from '@/lib/auth';
 import type {
@@ -11,6 +19,65 @@ import type {
   MasterResumeJson,
   PreferencesPayload,
 } from '@shared/types/api';
+
+const BLANK_PREFERENCES: PreferencesPayload = {
+  targetRoles: [],
+  locations: [],
+  remoteOnly: false,
+  minSalary: 0,
+  noticePeriodDays: 30,
+};
+
+const BLANK_VAULT: AtsVaultPayload = {
+  workAuthorization: '',
+  requiresSponsorship: false,
+  linkedinUrl: '',
+  githubUrl: '',
+  portfolioUrl: '',
+  eeoGender: 'Decline to self-identify',
+  eeoEthnicity: 'Decline to self-identify',
+  eeoVeteranStatus: 'I am not a protected veteran',
+  eeoDisabilityStatus: 'I do not want to answer',
+};
+
+function blankResume(fullName = '', email = ''): MasterResumeJson {
+  return {
+    name: fullName,
+    email,
+    phone: '',
+    summary: '',
+    experience: [],
+    projects: [],
+    skills: [],
+    education: [],
+  };
+}
+
+/** What the resume filled in, so the person knows what to check. */
+interface AutofillReport {
+  fileName: string;
+  sample: boolean;
+  filled: string[];
+}
+
+function describeAutofill(resume: MasterResumeJson): string[] {
+  const filled: string[] = [];
+  if (resume.name) filled.push('your name');
+  if (resume.email) filled.push('email');
+  if (resume.phone) filled.push('phone');
+  if (resume.summary) filled.push('summary');
+  if (resume.experience.length)
+    filled.push(`${resume.experience.length} ${resume.experience.length === 1 ? 'job' : 'jobs'}`);
+  if (resume.projects.length)
+    filled.push(`${resume.projects.length} ${resume.projects.length === 1 ? 'project' : 'projects'}`);
+  if (resume.skills.length) filled.push(`${resume.skills.length} skills`);
+  if (resume.education.length) filled.push('education');
+  return filled;
+}
+
+function rolesFromResume(resume: MasterResumeJson): string[] {
+  return Array.from(new Set(resume.experience.map((e) => e.title.trim()).filter(Boolean))).slice(0, 3);
+}
 
 const STEPS = [
   { id: 1, title: 'Add your resume' },
@@ -20,35 +87,89 @@ const STEPS = [
 ] as const;
 
 export function OnboardingPage() {
-  const { user, isLoading: isAuthLoading } = useAuth();
+  const { user, isLoading: isAuthLoading, refreshUser } = useAuth();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [dragOver, setDragOver] = useState(false);
   const [uploadStatus, setUploadStatus] = useState<string | null>(null);
-  const [resume, setResume] = useState<MasterResumeJson>(() => getCachedResume());
-  const [prefs, setPrefs] = useState<PreferencesPayload>(DEMO_PREFERENCES);
-  const [rolesText, setRolesText] = useState(DEMO_PREFERENCES.targetRoles.join(', '));
-  const [locationsText, setLocationsText] = useState(DEMO_PREFERENCES.locations.join(', '));
-  const [vault, setVault] = useState<AtsVaultPayload>(DEMO_VAULT);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [autofill, setAutofill] = useState<AutofillReport | null>(null);
+  const [resume, setResume] = useState<MasterResumeJson>(
+    () => readCachedResume() ?? blankResume(user?.fullName, user?.email)
+  );
+  const [prefs, setPrefs] = useState<PreferencesPayload>(BLANK_PREFERENCES);
+  const [rolesText, setRolesText] = useState('');
+  const [locationsText, setLocationsText] = useState('');
+  const [vault, setVault] = useState<AtsVaultPayload>(BLANK_VAULT);
   const [skillInput, setSkillInput] = useState('');
+
+  // A returning person editing their profile starts from what they saved.
+  const { data: savedPrefs } = useQuery({
+    queryKey: [...queryKeys.preferences, 'saved'],
+    queryFn: () => api.getSavedPreferences(),
+  });
+  const { data: savedVault } = useQuery({
+    queryKey: [...queryKeys.atsVault, 'saved'],
+    queryFn: () => api.getSavedAtsVault(),
+  });
+  const seeded = useRef({ prefs: false, vault: false });
+  useEffect(() => {
+    if (savedPrefs && !seeded.current.prefs) {
+      seeded.current.prefs = true;
+      setPrefs(savedPrefs);
+      setRolesText(savedPrefs.targetRoles.join(', '));
+      setLocationsText(savedPrefs.locations.join(', '));
+    }
+  }, [savedPrefs]);
+  useEffect(() => {
+    if (savedVault && !seeded.current.vault) {
+      seeded.current.vault = true;
+      setVault(savedVault);
+    }
+  }, [savedVault]);
+
+  const applyParsedResume = (parsed: MasterResumeJson, fileName: string, sample: boolean) => {
+    setResume(parsed);
+    setCachedResume(parsed);
+    setAutofill({ fileName, sample, filled: describeAutofill(parsed) });
+    if (!rolesText.trim()) setRolesText(rolesFromResume(parsed).join(', '));
+    setUploadStatus(null);
+    setStep(2);
+  };
 
   const uploadMutation = useMutation({
     mutationFn: (file: File) => api.uploadResume(file),
-    onSuccess: (parsed) => {
-      setResume(parsed);
-      setUploadStatus('Parsed MasterResumeJSON from backend.');
+    onSuccess: (parsed, file) => {
+      applyParsedResume(parsed, file.name, false);
       void queryClient.invalidateQueries({ queryKey: queryKeys.authMe });
-      setStep(2);
     },
-    onError: () => {
-      // Fall back gracefully if user is testing offline without backend JWT
-      setCachedResume(resume);
-      setUploadStatus('Loaded local draft profile (sign in with backend to persist).');
-      setStep(2);
+    onError: (err, file) => {
+      const offline = !(err instanceof ApiError) || isDemoSession();
+      if (DEMO_MODE && offline) {
+        // Preview without the server: show the flow with a sample resume under the person's own name.
+        applyParsedResume(
+          { ...DEMO_RESUME, name: user?.fullName || DEMO_RESUME.name, email: user?.email || DEMO_RESUME.email },
+          file.name,
+          true
+        );
+        return;
+      }
+      setUploadStatus(null);
+      setUploadError(
+        err instanceof ApiError && err.status === 400
+          ? 'We could not read that file. Try a PDF or DOCX exported from your editor.'
+          : 'The upload did not go through. Check your connection and try again.'
+      );
     },
   });
+
+  const finishOnboarding = async () => {
+    if (isDemoSession()) markDemoProfileComplete();
+    await refreshUser();
+    navigate('/dashboard', { replace: true });
+  };
 
   const prefsMutation = useMutation({
     mutationFn: (payload: PreferencesPayload) => api.savePreferences(payload),
@@ -63,14 +184,15 @@ export function OnboardingPage() {
     mutationFn: (payload: AtsVaultPayload) => api.saveAtsVault(payload),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.atsVault });
-      navigate('/dashboard');
+      void finishOnboarding();
     },
-    onError: () => navigate('/dashboard'),
+    onError: () => void finishOnboarding(),
   });
 
   const handleFile = (file: File | undefined) => {
     if (!file) return;
-    setUploadStatus(`Uploading ${file.name}...`);
+    setUploadError(null);
+    setUploadStatus(`Reading ${file.name}. This takes a few seconds.`);
     uploadMutation.mutate(file);
   };
 
@@ -105,14 +227,14 @@ export function OnboardingPage() {
   }
 
   return (
-    <div className="container-page py-10 max-w-4xl">
+    <div className="onboarding container-page py-10 max-w-4xl">
       <div className="mb-8">
         <h1 className="text-3xl font-semibold text-[var(--color-ink)]">Build your job match profile</h1>
         <p className="mt-1.5 text-sm text-[var(--color-muted)]">
           Add your experience, skills and job preferences. We use these details to find roles that fit you.
         </p>
 
-        <ol className="mt-6 grid grid-cols-2 sm:grid-cols-4 gap-2">
+        <ol className="mt-6 grid grid-cols-2 lg:grid-cols-4 gap-2">
           {STEPS.map((s) => {
             const active = step === s.id;
             const done = step > s.id;
@@ -179,27 +301,53 @@ export function OnboardingPage() {
             />
           </label>
 
-          {uploadStatus && (
-            <p className="mt-4 text-xs text-[var(--color-ink-2)] fig">{uploadStatus}</p>
+          <p className="upload-status" role="status" aria-live="polite">
+            {uploadStatus}
+          </p>
+          {uploadError && (
+            <p role="alert" className="flow-error">
+              {uploadError}
+            </p>
           )}
 
-          <div className="mt-6 flex justify-end gap-3">
-            <button
-              type="button"
-              onClick={() => {
-                setCachedResume(resume);
-                setStep(2);
-              }}
-              className="btn-card"
-            >
-              Use sample profile
-            </button>
+          <div className="mt-6 flex flex-wrap justify-end gap-3">
+            {resume.experience.length > 0 && (
+              <button type="button" onClick={() => setStep(2)} className="btn-card">
+                Keep my current resume
+              </button>
+            )}
+            {DEMO_MODE && (
+              <button
+                type="button"
+                onClick={() =>
+                  applyParsedResume(
+                    { ...DEMO_RESUME, name: user?.fullName || DEMO_RESUME.name, email: user?.email || DEMO_RESUME.email },
+                    'sample resume',
+                    true
+                  )
+                }
+                className="btn-card"
+              >
+                Try with a sample resume
+              </button>
+            )}
           </div>
         </div>
       )}
 
       {step === 2 && (
         <div className="space-y-6">
+          {autofill && (
+            <div className="autofill-note sheet" role="status">
+              <span className="coral-stamp">Filled in</span>
+              <p>
+                {autofill.sample
+                  ? 'The server is offline, so we filled this from a sample resume with your name. '
+                  : `From ${autofill.fileName} we filled ${autofill.filled.join(', ') || 'nothing we could read'}. `}
+                Check each field below and fix anything we got wrong.
+              </p>
+            </div>
+          )}
           <div className="stock-card p-6">
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-xl font-semibold text-[var(--color-ink)]">

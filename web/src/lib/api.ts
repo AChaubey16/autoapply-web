@@ -27,6 +27,63 @@ import {
 export const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api/v1';
 
+/** Origin of core-api, where the Google / LinkedIn handshake starts. */
+export const API_ORIGIN = API_BASE_URL.replace(/\/api\/v\d+\/?$/, '');
+
+/**
+ * Demo mode lets the whole flow run in a browser with no backend (local dev,
+ * previews). It only takes over when the API cannot be reached at all; a real
+ * 401 or 409 from a running backend is always shown to the user.
+ */
+export const DEMO_MODE =
+  import.meta.env.DEV || import.meta.env.VITE_DEMO_MODE === 'true';
+const DEMO_TOKEN = 'demo-session';
+const DEMO_USER_KEY = 'autoapply_demo_user';
+
+export type SocialProvider = 'google' | 'linkedin';
+
+export function oauthStartUrl(provider: SocialProvider): string {
+  return `${API_ORIGIN}/oauth2/authorization/${provider}`;
+}
+
+export function isDemoSession(): boolean {
+  return getStoredToken() === DEMO_TOKEN;
+}
+
+function isNetworkError(err: unknown): boolean {
+  return err instanceof TypeError;
+}
+
+function readDemoUser(): UserProfile | null {
+  try {
+    const raw = localStorage.getItem(DEMO_USER_KEY);
+    return raw ? (JSON.parse(raw) as UserProfile) : null;
+  } catch {
+    return null;
+  }
+}
+
+function startDemoSession(email: string, fullName: string): AuthResponse {
+  const existing = readDemoUser();
+  const user: UserProfile =
+    existing && existing.email === email.toLowerCase()
+      ? existing
+      : {
+          id: 'demo-user',
+          email: email.toLowerCase(),
+          fullName: fullName || email.split('@')[0] || 'You',
+          hasMasterResume: false,
+        };
+  localStorage.setItem(DEMO_USER_KEY, JSON.stringify(user));
+  return { token: DEMO_TOKEN, user };
+}
+
+/** Demo only: remember that this browser's profile is complete. */
+export function markDemoProfileComplete(): void {
+  const user = readDemoUser();
+  if (user) localStorage.setItem(DEMO_USER_KEY, JSON.stringify({ ...user, hasMasterResume: true }));
+}
+
 const JWT_STORAGE_KEY = 'autoapply_jwt';
 const RESUME_CACHE_KEY = 'autoapply_master_resume';
 
@@ -45,13 +102,34 @@ export function setStoredToken(token: string | null): void {
 }
 
 export function getCachedResume(): MasterResumeJson {
+  return readCachedResume() ?? DEMO_RESUME;
+}
+
+/** The resume saved in this browser, or null when there is none yet. */
+export function readCachedResume(): MasterResumeJson | null {
   try {
     const raw = localStorage.getItem(RESUME_CACHE_KEY);
     if (raw) return JSON.parse(raw) as MasterResumeJson;
   } catch {
     // ignore malformed local cache
   }
-  return DEMO_RESUME;
+  return null;
+}
+
+export function clearCachedResume(): void {
+  localStorage.removeItem(RESUME_CACHE_KEY);
+  localStorage.removeItem(PREFS_CACHE_KEY);
+}
+
+const PREFS_CACHE_KEY = 'autoapply_preferences';
+
+function readCachedPreferences(): PreferencesPayload | null {
+  try {
+    const raw = localStorage.getItem(PREFS_CACHE_KEY);
+    return raw ? (JSON.parse(raw) as PreferencesPayload) : null;
+  } catch {
+    return null;
+  }
 }
 
 export function setCachedResume(resume: MasterResumeJson): void {
@@ -123,21 +201,59 @@ export const api = {
     password: string;
     fullName: string;
   }): Promise<AuthResponse> {
-    return request<AuthResponse>('/auth/signup', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    });
+    try {
+      return await request<AuthResponse>('/auth/signup', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+    } catch (err) {
+      if (DEMO_MODE && isNetworkError(err)) return startDemoSession(payload.email, payload.fullName);
+      throw err;
+    }
   },
 
   async login(payload: { email: string; password: string }): Promise<AuthResponse> {
-    return request<AuthResponse>('/auth/login', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    });
+    try {
+      return await request<AuthResponse>('/auth/login', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+    } catch (err) {
+      if (DEMO_MODE && isNetworkError(err)) return startDemoSession(payload.email, '');
+      throw err;
+    }
   },
 
   async me(): Promise<UserProfile> {
+    if (isDemoSession()) {
+      const demoUser = readDemoUser();
+      if (demoUser) return demoUser;
+      throw new ApiError('Demo session expired', 401);
+    }
     return request<UserProfile>('/auth/me', {}, true);
+  },
+
+  /** Social sign-in buttons the backend has client ids for. */
+  async authProviders(): Promise<{ providers: SocialProvider[]; reachable: boolean }> {
+    try {
+      const res = await request<{ providers: SocialProvider[] }>('/auth/providers');
+      return { providers: res.providers, reachable: true };
+    } catch {
+      return { providers: [], reachable: false };
+    }
+  },
+
+  /** The signed-in user's parsed resume: the server copy first, then this browser's. */
+  async getMyResume(): Promise<MasterResumeJson | null> {
+    if (isDemoSession()) return readCachedResume();
+    try {
+      const resume = await request<MasterResumeJson>('/resumes/me', {}, true);
+      setCachedResume(resume);
+      return resume;
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) return null;
+      return readCachedResume();
+    }
   },
 
   async uploadResume(file: File): Promise<MasterResumeJson> {
@@ -161,7 +277,28 @@ export const api = {
     }
   },
 
+  /** Preferences this user saved, or null when they have none yet (never sample data). */
+  async getSavedPreferences(): Promise<PreferencesPayload | null> {
+    if (isDemoSession()) return readCachedPreferences();
+    try {
+      return await request<PreferencesPayload>('/vault/preferences', {}, true);
+    } catch {
+      return readCachedPreferences();
+    }
+  },
+
+  /** Application details this user saved, or null when they have none yet. */
+  async getSavedAtsVault(): Promise<AtsVaultPayload | null> {
+    if (isDemoSession()) return null;
+    try {
+      return await request<AtsVaultPayload>('/vault/ats', {}, true);
+    } catch {
+      return null;
+    }
+  },
+
   async savePreferences(payload: PreferencesPayload): Promise<PreferencesPayload> {
+    localStorage.setItem(PREFS_CACHE_KEY, JSON.stringify(payload));
     return request<PreferencesPayload>(
       '/vault/preferences',
       { method: 'PUT', body: JSON.stringify(payload) },

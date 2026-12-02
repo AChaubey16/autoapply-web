@@ -1,15 +1,17 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { UserProfile } from '@shared/types/api';
-import { api, getStoredToken, setStoredToken } from './api';
+import { api, clearCachedResume, getStoredToken, setStoredToken } from './api';
 import { queryKeys } from './queryKeys';
 
 interface AuthContextValue {
   user: UserProfile | null;
   token: string | null;
   isLoading: boolean;
-  login: (email: string, password: string) => Promise<void>;
-  signup: (email: string, password: string, fullName: string) => Promise<void>;
+  login: (email: string, password: string) => Promise<UserProfile>;
+  signup: (email: string, password: string, fullName: string) => Promise<UserProfile>;
+  /** Finishes a Google / LinkedIn sign-in with the JWT the backend redirected back with. */
+  completeOAuth: (token: string) => Promise<UserProfile>;
   logout: () => void;
   refreshUser: () => Promise<void>;
 }
@@ -51,6 +53,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setToken(res.token);
     setUser(res.user);
     await queryClient.invalidateQueries({ queryKey: queryKeys.authMe });
+    return res.user;
   };
 
   const signup = async (email: string, password: string, fullName: string) => {
@@ -59,9 +62,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setToken(res.token);
     setUser(res.user);
     await queryClient.invalidateQueries({ queryKey: queryKeys.authMe });
+    return res.user;
+  };
+
+  const completeOAuth = async (oauthToken: string) => {
+    setStoredToken(oauthToken);
+    try {
+      const profile = await api.me();
+      setToken(oauthToken);
+      setUser(profile);
+      setIsLoading(false);
+      return profile;
+    } catch (err) {
+      setStoredToken(null);
+      throw err;
+    }
   };
 
   const logout = () => {
+    clearCachedResume();
     setStoredToken(null);
     setToken(null);
     setUser(null);
@@ -69,7 +88,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, token, isLoading, login, signup, logout, refreshUser }}>
+    <AuthContext.Provider value={{ user, token, isLoading, login, signup, completeOAuth, logout, refreshUser }}>
       {children}
     </AuthContext.Provider>
   );
