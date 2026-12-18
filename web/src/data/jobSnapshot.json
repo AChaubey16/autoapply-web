@@ -1,0 +1,368 @@
+{
+  "takenOn": "2026-12-18",
+  "companies": 33,
+  "openRoles": 7802,
+  "indiaRoles": 974,
+  "remoteRoles": 2176,
+  "byCompany": [
+    {
+      "name": "Paytm",
+      "provider": "Lever",
+      "careerPageUrl": "https://jobs.lever.co/paytm",
+      "openRoles": 188,
+      "indiaRoles": 159
+    },
+    {
+      "name": "Okta",
+      "provider": "Greenhouse",
+      "careerPageUrl": "https://boards.greenhouse.io/okta",
+      "openRoles": 334,
+      "indiaRoles": 94
+    },
+    {
+      "name": "MongoDB",
+      "provider": "Greenhouse",
+      "careerPageUrl": "https://boards.greenhouse.io/mongodb",
+      "openRoles": 454,
+      "indiaRoles": 88
+    },
+    {
+      "name": "Zscaler",
+      "provider": "Greenhouse",
+      "careerPageUrl": "https://boards.greenhouse.io/zscaler",
+      "openRoles": 347,
+      "indiaRoles": 77
+    },
+    {
+      "name": "Meesho",
+      "provider": "Lever",
+      "careerPageUrl": "https://jobs.lever.co/meesho",
+      "openRoles": 64,
+      "indiaRoles": 63
+    },
+    {
+      "name": "Databricks",
+      "provider": "Greenhouse",
+      "careerPageUrl": "https://boards.greenhouse.io/databricks",
+      "openRoles": 749,
+      "indiaRoles": 49
+    },
+    {
+      "name": "Stripe",
+      "provider": "Greenhouse",
+      "careerPageUrl": "https://boards.greenhouse.io/stripe",
+      "openRoles": 743,
+      "indiaRoles": 47
+    },
+    {
+      "name": "Sarvam AI",
+      "provider": "Ashby",
+      "careerPageUrl": "https://jobs.ashbyhq.com/sarvam",
+      "openRoles": 45,
+      "indiaRoles": 45
+    },
+    {
+      "name": "Rubrik",
+      "provider": "Greenhouse",
+      "careerPageUrl": "https://boards.greenhouse.io/rubrik",
+      "openRoles": 235,
+      "indiaRoles": 39
+    },
+    {
+      "name": "Hevo Data",
+      "provider": "Lever",
+      "careerPageUrl": "https://jobs.lever.co/hevodata",
+      "openRoles": 39,
+      "indiaRoles": 39
+    },
+    {
+      "name": "InMobi",
+      "provider": "Greenhouse",
+      "careerPageUrl": "https://boards.greenhouse.io/inmobi",
+      "openRoles": 57,
+      "indiaRoles": 31
+    },
+    {
+      "name": "Zeta",
+      "provider": "Lever",
+      "careerPageUrl": "https://jobs.lever.co/zeta",
+      "openRoles": 32,
+      "indiaRoles": 26
+    },
+    {
+      "name": "Freshworks",
+      "provider": "SmartRecruiters",
+      "careerPageUrl": "https://careers.smartrecruiters.com/Freshworks",
+      "openRoles": 116,
+      "indiaRoles": 25
+    },
+    {
+      "name": "Celonis",
+      "provider": "Greenhouse",
+      "careerPageUrl": "https://boards.greenhouse.io/celonis",
+      "openRoles": 251,
+      "indiaRoles": 24
+    },
+    {
+      "name": "Razorpay",
+      "provider": "Greenhouse",
+      "careerPageUrl": "https://boards.greenhouse.io/razorpaysoftwareprivatelimited",
+      "openRoles": 25,
+      "indiaRoles": 22
+    },
+    {
+      "name": "GitLab",
+      "provider": "Greenhouse",
+      "careerPageUrl": "https://boards.greenhouse.io/gitlab",
+      "openRoles": 231,
+      "indiaRoles": 14
+    },
+    {
+      "name": "OpenAI",
+      "provider": "Ashby",
+      "careerPageUrl": "https://jobs.ashbyhq.com/openai",
+      "openRoles": 903,
+      "indiaRoles": 12
+    },
+    {
+      "name": "CRED",
+      "provider": "Lever",
+      "careerPageUrl": "https://jobs.lever.co/cred",
+      "openRoles": 14,
+      "indiaRoles": 12
+    },
+    {
+      "name": "Toast",
+      "provider": "Greenhouse",
+      "careerPageUrl": "https://boards.greenhouse.io/toast",
+      "openRoles": 296,
+      "indiaRoles": 11
+    },
+    {
+      "name": "Elastic",
+      "provider": "Greenhouse",
+      "careerPageUrl": "https://boards.greenhouse.io/elastic",
+      "openRoles": 315,
+      "indiaRoles": 10
+    },
+    {
+      "name": "Twilio",
+      "provider": "Greenhouse",
+      "careerPageUrl": "https://boards.greenhouse.io/twilio",
+      "openRoles": 106,
+      "indiaRoles": 10
+    },
+    {
+      "name": "New Relic",
+      "provider": "Greenhouse",
+      "careerPageUrl": "https://boards.greenhouse.io/newrelic",
+      "openRoles": 40,
+      "indiaRoles": 10
+    },
+    {
+      "name": "Sumo Logic",
+      "provider": "Greenhouse",
+      "careerPageUrl": "https://boards.greenhouse.io/sumologic",
+      "openRoles": 25,
+      "indiaRoles": 10
+    },
+    {
+      "name": "Groww",
+      "provider": "Greenhouse",
+      "careerPageUrl": "https://boards.greenhouse.io/groww",
+      "openRoles": 10,
+      "indiaRoles": 10
+    },
+    {
+      "name": "Anthropic",
+      "provider": "Greenhouse",
+      "careerPageUrl": "https://boards.greenhouse.io/anthropic",
+      "openRoles": 721,
+      "indiaRoles": 8
+    },
+    {
+      "name": "Datadog",
+      "provider": "Greenhouse",
+      "careerPageUrl": "https://boards.greenhouse.io/datadog",
+      "openRoles": 394,
+      "indiaRoles": 7
+    },
+    {
+      "name": "Airbnb",
+      "provider": "Greenhouse",
+      "careerPageUrl": "https://boards.greenhouse.io/airbnb",
+      "openRoles": 182,
+      "indiaRoles": 7
+    },
+    {
+      "name": "Druva",
+      "provider": "Greenhouse",
+      "careerPageUrl": "https://boards.greenhouse.io/druva",
+      "openRoles": 18,
+      "indiaRoles": 7
+    },
+    {
+      "name": "Samsara",
+      "provider": "Greenhouse",
+      "careerPageUrl": "https://boards.greenhouse.io/samsara",
+      "openRoles": 308,
+      "indiaRoles": 5
+    },
+    {
+      "name": "Coinbase",
+      "provider": "Greenhouse",
+      "careerPageUrl": "https://boards.greenhouse.io/coinbase",
+      "openRoles": 223,
+      "indiaRoles": 5
+    },
+    {
+      "name": "Atlan",
+      "provider": "Ashby",
+      "careerPageUrl": "https://jobs.ashbyhq.com/atlan",
+      "openRoles": 9,
+      "indiaRoles": 5
+    },
+    {
+      "name": "Figma",
+      "provider": "Greenhouse",
+      "careerPageUrl": "https://boards.greenhouse.io/figma",
+      "openRoles": 156,
+      "indiaRoles": 2
+    },
+    {
+      "name": "Notion",
+      "provider": "Ashby",
+      "careerPageUrl": "https://jobs.ashbyhq.com/notion",
+      "openRoles": 172,
+      "indiaRoles": 1
+    }
+  ],
+  "byCity": [
+    {
+      "name": "Bengaluru",
+      "roles": 604
+    },
+    {
+      "name": "Noida",
+      "roles": 104
+    },
+    {
+      "name": "Gurugram",
+      "roles": 75
+    },
+    {
+      "name": "Mumbai",
+      "roles": 73
+    },
+    {
+      "name": "Hyderabad",
+      "roles": 34
+    },
+    {
+      "name": "Delhi",
+      "roles": 24
+    },
+    {
+      "name": "Chennai",
+      "roles": 24
+    },
+    {
+      "name": "Pune",
+      "roles": 18
+    },
+    {
+      "name": "Ahmedabad",
+      "roles": 5
+    }
+  ],
+  "byFamily": [
+    {
+      "name": "Software engineers",
+      "roles": 593
+    },
+    {
+      "name": "Sales",
+      "roles": 450
+    },
+    {
+      "name": "ML and AI engineers",
+      "roles": 253
+    },
+    {
+      "name": "Operations",
+      "roles": 180
+    },
+    {
+      "name": "Security engineers",
+      "roles": 129
+    },
+    {
+      "name": "Marketing",
+      "roles": 109
+    },
+    {
+      "name": "DevOps and SRE",
+      "roles": 93
+    },
+    {
+      "name": "Finance and accounting",
+      "roles": 92
+    },
+    {
+      "name": "People and recruiting",
+      "roles": 86
+    },
+    {
+      "name": "Customer success and support",
+      "roles": 83
+    },
+    {
+      "name": "Product managers",
+      "roles": 82
+    },
+    {
+      "name": "Backend developers",
+      "roles": 67
+    },
+    {
+      "name": "Legal and compliance",
+      "roles": 60
+    },
+    {
+      "name": "Designers",
+      "roles": 46
+    },
+    {
+      "name": "Engineering managers",
+      "roles": 42
+    },
+    {
+      "name": "Full stack developers",
+      "roles": 37
+    },
+    {
+      "name": "Data scientists",
+      "roles": 26
+    },
+    {
+      "name": "Mobile developers",
+      "roles": 20
+    },
+    {
+      "name": "Data engineers",
+      "roles": 19
+    },
+    {
+      "name": "Data analysts",
+      "roles": 15
+    },
+    {
+      "name": "QA and test engineers",
+      "roles": 9
+    },
+    {
+      "name": "Frontend developers",
+      "roles": 8
+    }
+  ]
+}
