@@ -4,6 +4,8 @@ import type {
   AtsVaultPayload,
   AuthResponse,
   AutofillPayload,
+  AutoApplyAttempt,
+  AutoApplySettings,
   CheckoutResponse,
   JobSummary,
   MasterResumeJson,
@@ -52,6 +54,30 @@ export function isDemoSession(): boolean {
 
 function isNetworkError(err: unknown): boolean {
   return err instanceof TypeError;
+}
+
+/**
+ * Sample data may stand in for a failed call only for the demo account, or in
+ * a dev build when the server cannot be reached at all. A real user never sees
+ * sample jobs, and a real 401, 402 or 500 is never dressed up as success.
+ */
+function canUseDemo(err: unknown): boolean {
+  return isDemoSession() || (DEMO_MODE && isNetworkError(err));
+}
+
+/** Demo only: status changes the user made, so approve and reject stick. */
+const DEMO_STATUS_KEY = 'autoapply_demo_app_status';
+function readDemoStatuses(): Record<string, ApplicationStatus> {
+  try {
+    const raw = localStorage.getItem(DEMO_STATUS_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, ApplicationStatus>) : {};
+  } catch {
+    return {};
+  }
+}
+function demoApplications(): ApplicationSummary[] {
+  const changed = readDemoStatuses();
+  return DEMO_APPLICATIONS.map((a) => (changed[a.id] ? { ...a, status: changed[a.id]! } : a));
 }
 
 function readDemoUser(): UserProfile | null {
@@ -193,6 +219,43 @@ async function request<T>(
   }
 
   return (await res.json()) as T;
+}
+
+/**
+ * What to tell the user when an action failed. Null for a used-up free plan,
+ * which already opens the upgrade dialog.
+ */
+export function actionErrorMessage(err: unknown): string | null {
+  if (err instanceof ApiError && err.status === 402) return null;
+  if (err instanceof ApiError && err.status === 401) return 'Your session has ended. Sign in again, then retry.';
+  if (isNetworkError(err)) return 'We could not reach AutoApply. Check your connection and try again.';
+  return 'That did not go through. Try again in a minute.';
+}
+
+/**
+ * The backend calls a sent application SUBMITTED; the web app calls it APPLIED.
+ * Translate at the edge so the rest of the app has one name.
+ */
+function fromServerStatus(app: ApplicationSummary): ApplicationSummary {
+  return (app.status as string) === 'SUBMITTED' ? { ...app, status: 'APPLIED' } : app;
+}
+function toServerStatus(status: string): string {
+  return status === 'APPLIED' ? 'SUBMITTED' : status;
+}
+
+const DEMO_AUTO_APPLY_KEY = 'autoapply_demo_auto_apply';
+const DEMO_AUTO_APPLY: AutoApplySettings = {
+  enabled: false, minScore: 0.8, dailyLimit: 10, maxDailyLimit: 25,
+  appliedToday: 0, remainingToday: 10, needsAttention: 0,
+  supportedProviders: ['GREENHOUSE', 'LEVER', 'ASHBY'],
+};
+function readDemoAutoApply(): AutoApplySettings {
+  try {
+    const raw = localStorage.getItem(DEMO_AUTO_APPLY_KEY);
+    return raw ? { ...DEMO_AUTO_APPLY, ...(JSON.parse(raw) as Partial<AutoApplySettings>) } : DEMO_AUTO_APPLY;
+  } catch {
+    return DEMO_AUTO_APPLY;
+  }
 }
 
 export const api = {
@@ -350,7 +413,8 @@ export const api = {
         return { ...data, content: filtered, totalElements: filtered.length };
       }
       return data;
-    } catch {
+    } catch (err) {
+      if (!canUseDemo(err)) throw err;
       const filtered = DEMO_JOBS.filter((j) => {
         if (params.companySlug && j.companySlug !== params.companySlug) return false;
         if (params.remote !== undefined && j.remote !== params.remote) return false;
@@ -375,21 +439,23 @@ export const api = {
     size?: number;
   }): Promise<PageResponse<ApplicationSummary> & { isDemo?: boolean }> {
     const qs = new URLSearchParams();
-    if (params.status && params.status !== 'ALL') qs.set('status', params.status);
+    if (params.status && params.status !== 'ALL') qs.set('status', toServerStatus(params.status));
     qs.set('page', String(params.page ?? 0));
     qs.set('size', String(params.size ?? 50));
 
     try {
-      return await request<PageResponse<ApplicationSummary>>(
+      const page = await request<PageResponse<ApplicationSummary>>(
         `/applications?${qs.toString()}`,
         {},
         true
       );
-    } catch {
+      return { ...page, content: page.content.map(fromServerStatus) };
+    } catch (err) {
+      if (!canUseDemo(err)) throw err;
       const filtered =
         params.status && params.status !== 'ALL'
-          ? DEMO_APPLICATIONS.filter((a) => a.status === params.status)
-          : DEMO_APPLICATIONS;
+          ? demoApplications().filter((a) => a.status === params.status)
+          : demoApplications();
       return { ...paginateDemo(filtered, params.page ?? 0, params.size ?? 50), isDemo: true };
     }
   },
@@ -401,9 +467,11 @@ export const api = {
         {},
         true
       );
-      return page.content.find((a) => a.id === id) ?? null;
-    } catch {
-      return DEMO_APPLICATIONS.find((a) => a.id === id) ?? DEMO_APPLICATIONS[0] ?? null;
+      const found = page.content.find((a) => a.id === id);
+      return found ? fromServerStatus(found) : null;
+    } catch (err) {
+      if (!canUseDemo(err)) throw err;
+      return demoApplications().find((a) => a.id === id) ?? null;
     }
   },
 
@@ -412,16 +480,19 @@ export const api = {
     status: Extract<ApplicationStatus, 'APPROVED' | 'APPLIED' | 'REJECTED'>
   ): Promise<ApplicationSummary> {
     try {
-      return await request<ApplicationSummary>(
+      const updated = await request<ApplicationSummary>(
         `/applications/${encodeURIComponent(id)}/status`,
         {
           method: 'PATCH',
-          body: JSON.stringify({ status }),
+          body: JSON.stringify({ status: toServerStatus(status) }),
         },
         true
       );
-    } catch {
-      const existing = DEMO_APPLICATIONS.find((a) => a.id === id) ?? DEMO_APPLICATIONS[0]!;
+      return fromServerStatus(updated);
+    } catch (err) {
+      const existing = canUseDemo(err) ? demoApplications().find((a) => a.id === id) : undefined;
+      if (!existing) throw err;
+      localStorage.setItem(DEMO_STATUS_KEY, JSON.stringify({ ...readDemoStatuses(), [id]: status }));
       return { ...existing, status, updatedAt: new Date().toISOString() };
     }
   },
@@ -433,7 +504,8 @@ export const api = {
         {},
         true
       );
-    } catch {
+    } catch (err) {
+      if (!canUseDemo(err)) throw err;
       const app = await api.getApplicationDetail(id);
       const resume = app?.tailoredResumeJson
         ? (JSON.parse(app.tailoredResumeJson) as MasterResumeJson)
@@ -450,10 +522,31 @@ export const api = {
     }
   },
 
+  async getAutoApplySettings(): Promise<AutoApplySettings> {
+    if (isDemoSession()) return readDemoAutoApply();
+    return request<AutoApplySettings>('/auto-apply/settings', {}, true);
+  },
+
+  async saveAutoApplySettings(next: Pick<AutoApplySettings, 'enabled' | 'minScore' | 'dailyLimit'>): Promise<AutoApplySettings> {
+    if (isDemoSession()) {
+      const saved = { ...readDemoAutoApply(), ...next };
+      saved.remainingToday = Math.max(0, saved.dailyLimit - saved.appliedToday);
+      localStorage.setItem(DEMO_AUTO_APPLY_KEY, JSON.stringify(saved));
+      return saved;
+    }
+    return request<AutoApplySettings>('/auto-apply/settings', { method: 'PUT', body: JSON.stringify(next) }, true);
+  },
+
+  async listAutoApplyAttempts(limit = 10): Promise<AutoApplyAttempt[]> {
+    if (isDemoSession()) return [];
+    return request<AutoApplyAttempt[]>(`/auto-apply/attempts?limit=${limit}`, {}, true);
+  },
+
   async getBillingStatus(): Promise<SubscriptionStatus> {
     try {
       return await request<SubscriptionStatus>('/billing/status', {}, true);
-    } catch {
+    } catch (err) {
+      if (!canUseDemo(err)) throw err;
       try {
         const raw = localStorage.getItem('autoapply_demo_plan');
         if (raw) return JSON.parse(raw) as SubscriptionStatus;
@@ -472,11 +565,14 @@ export const api = {
         '/billing/checkout',
         {
           method: 'POST',
-          body: JSON.stringify({ planType }),
+          body: JSON.stringify({ planType, gateway: 'RAZORPAY' }),
         },
         true
       );
-    } catch {
+    } catch (err) {
+      // Never hand out a paid plan because checkout failed: only the demo account
+      // (or a dev build with no server) pretends to activate one.
+      if (!canUseDemo(err)) throw err;
       const next: SubscriptionStatus =
         planType === 'YEARLY'
           ? {

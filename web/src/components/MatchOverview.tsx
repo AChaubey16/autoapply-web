@@ -101,14 +101,14 @@ export function MatchOverview() {
           ) : appsQuery.isError ? (
             <div className="ledger-state">
               <p>We could not load your matches.</p>
-              <button type="button" className="btn-card" onClick={() => void appsQuery.refetch()}>
+              <button type="button" className="btn-line" onClick={() => void appsQuery.refetch()}>
                 Try again
               </button>
             </div>
           ) : ledger.length === 0 ? (
             <div className="ledger-state">
               <p>No matches yet. As companies post roles, the ones that fit your resume land here.</p>
-              <Link to="/jobs" className="btn-card">
+              <Link to="/jobs" className="btn-line">
                 Browse open roles
               </Link>
             </div>
@@ -153,7 +153,7 @@ export function MatchOverview() {
                         </div>
                       )}
                     </div>
-                    <Link to={`/applications/${app.id}`} className="btn-card ledger-action">
+                    <Link to={`/applications/${app.id}`} className="btn-line ledger-action">
                       Review
                     </Link>
                   </li>
@@ -206,7 +206,7 @@ export function MatchOverview() {
                 </div>
               )}
 
-              <Link to="/onboarding" className="btn-card profile-edit">
+              <Link to="/onboarding" className="btn-line profile-edit">
                 Edit profile
               </Link>
             </>

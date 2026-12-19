@@ -1,358 +1,308 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
-import { Check, ExternalLink, X } from 'lucide-react';
-import { api, triggerQuotaExceeded } from '@/lib/api';
+import { Check, ChevronDown, ExternalLink, Search, X } from 'lucide-react';
+import { actionErrorMessage, api, triggerQuotaExceeded } from '@/lib/api';
 import { queryKeys } from '@/lib/queryKeys';
 import { useSubscriptionStatus } from '@/lib/useSubscriptionStatus';
-import { MatchOverview } from '@/components/MatchOverview';
-import type { ApplicationStatus } from '@shared/types/api';
+import { AutoApplyPanel } from '@/components/AutoApplyPanel';
+import { STATUS_LABEL, PROVIDER, companyName } from '@/lib/jobs';
+import type { ApplicationStatus, ApplicationSummary } from '@shared/types/api';
 
-const STATUS_TABS: Array<{ label: string; value: string }> = [
-  { label: 'All', value: 'ALL' },
-  { label: 'Ready for review', value: 'READY_FOR_REVIEW' },
-  { label: 'Approved', value: 'APPROVED' },
-  { label: 'Applied', value: 'APPLIED' },
-  { label: 'Tailoring', value: 'TAILORING' },
+/** The pipeline, left to right, the way a job moves through it. */
+const STAGES: Array<{ value: ApplicationStatus; label: string }> = [
+  { value: 'MATCHED', label: 'Matched' },
+  { value: 'TAILORING', label: 'Tailoring' },
+  { value: 'READY_FOR_REVIEW', label: 'Ready for review' },
+  { value: 'APPROVED', label: 'Approved' },
+  { value: 'APPLIED', label: 'Applied' },
+  { value: 'NEEDS_ATTENTION', label: 'Needs you' },
 ];
 
-const DAILY_CAP = 15;
+function savedOn(iso: string): string {
+  return new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+}
+
+type Sort = 'match' | 'newest';
 
 export function DashboardPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { data: subStatus } = useSubscriptionStatus();
 
-  const [statusFilter, setStatusFilter] = useState('ALL');
-  const [executionMode, setExecutionMode] = useState<'copilot' | 'autopilot'>('copilot');
+  const [stage, setStage] = useState<ApplicationStatus | 'ALL'>('ALL');
+  const [query, setQuery] = useState('');
+  const [sort, setSort] = useState<Sort>('match');
+  const [showArchived, setShowArchived] = useState(false);
+  const [autoOpen, setAutoOpen] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState(0);
+  const [actionError, setActionError] = useState<string | null>(null);
 
-  const { data, isLoading } = useQuery({
-    queryKey: queryKeys.applications({ status: statusFilter }),
-    queryFn: () => api.listApplications({ status: statusFilter, size: 50 }),
+  const { data, isLoading, isError, refetch } = useQuery({
+    queryKey: queryKeys.applications({ status: 'ALL' }),
+    queryFn: () => api.listApplications({ status: 'ALL', size: 100 }),
   });
+  const { data: autoApply } = useQuery({ queryKey: queryKeys.autoApply, queryFn: api.getAutoApplySettings });
 
   const statusMutation = useMutation({
-    mutationFn: ({
-      id,
-      status,
-    }: {
-      id: string;
-      status: Extract<ApplicationStatus, 'APPROVED' | 'APPLIED' | 'REJECTED'>;
-    }) => api.updateApplicationStatus(id, status),
+    mutationFn: ({ id, status }: { id: string; status: Extract<ApplicationStatus, 'APPROVED' | 'APPLIED' | 'REJECTED'> }) =>
+      api.updateApplicationStatus(id, status),
+    onMutate: () => setActionError(null),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['applications'] });
+      void queryClient.invalidateQueries({ queryKey: ['auto-apply'] });
     },
+    onError: (err) => setActionError(actionErrorMessage(err)),
   });
 
-  const apps = data?.content ?? [];
+  const all = data?.content ?? [];
+  const counts = useMemo(() => {
+    const c: Record<string, number> = {};
+    for (const a of all) c[a.status] = (c[a.status] ?? 0) + 1;
+    return c;
+  }, [all]);
 
-  const telemetry = useMemo(() => {
-    const readyCount = apps.filter((a) => a.status === 'READY_FOR_REVIEW').length;
-    const appliedCount = apps.filter((a) => a.status === 'APPLIED').length;
-    const avgScore =
-      apps.length === 0
-        ? 0
-        : Math.round(
-            (apps.reduce((sum, a) => sum + a.similarityScore, 0) / apps.length) * 100
-          );
-    return {
-      matchedToday: apps.length,
-      readyCount,
-      appliedCount,
-      avgScore,
-    };
-  }, [apps]);
+  const rows = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const list = all.filter((a) => {
+      if (stage !== 'ALL' && a.status !== stage) return false;
+      if (stage === 'ALL' && !showArchived && (a.status === 'REJECTED' || a.status === 'FAILED')) return false;
+      if (!q) return true;
+      return `${a.jobTitle} ${a.companySlug} ${a.location}`.toLowerCase().includes(q);
+    });
+    return [...list].sort((a, b) =>
+      sort === 'match' ? b.similarityScore - a.similarityScore : new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    );
+  }, [all, stage, query, sort, showArchived]);
+
+  const archived = (counts.REJECTED ?? 0) + (counts.FAILED ?? 0);
+  const needsYou = counts.NEEDS_ATTENTION ?? 0;
+
+  const pickStage = (next: ApplicationStatus | 'ALL') => {
+    setStage((cur) => (cur === next ? 'ALL' : next));
+    setSelectedIndex(0);
+  };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTableSectionElement>) => {
-    if (apps.length === 0) return;
+    if (rows.length === 0) return;
     if (e.key === 'j' || e.key === 'ArrowDown') {
       e.preventDefault();
-      setSelectedIndex((i) => Math.min(apps.length - 1, i + 1));
+      setSelectedIndex((i) => Math.min(rows.length - 1, i + 1));
     } else if (e.key === 'k' || e.key === 'ArrowUp') {
       e.preventDefault();
       setSelectedIndex((i) => Math.max(0, i - 1));
     } else if (e.key === 'Enter') {
-      const target = apps[selectedIndex];
+      const target = rows[selectedIndex];
       if (target) navigate(`/applications/${target.id}`);
     }
   };
 
-  return (
-    <div className="container-page py-8 space-y-6">
-      <MatchOverview />
+  const act = (e: React.MouseEvent, app: ApplicationSummary, status: Extract<ApplicationStatus, 'APPROVED' | 'APPLIED' | 'REJECTED'>) => {
+    e.stopPropagation();
+    statusMutation.mutate({ id: app.id, status });
+  };
 
-      <div className="pipeline-head flex flex-col md:flex-row md:items-center justify-between gap-4">
+  return (
+    <div className="tk">
+      <header className="tk-head">
         <div>
-          <h2 className="pipeline-title">
-            Application pipeline
-          </h2>
-          <p className="text-sm text-[var(--color-muted)]">
-            Review tailored resumes, inspect bullet diffs, and dispatch approved applications.
+          <h1 className="tk-title">Job tracker</h1>
+          <p className="tk-lead">
+            Every role matched to your resume, from matched to applied. Open one to see the job, your tailored resume and the application.
           </p>
         </div>
-
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="tk-head-actions">
           {subStatus?.planType === 'LIFETIME' ? (
-            <Link
-              to="/settings/billing"
-              className="coral-stamp hover:opacity-80"
-            >
-              Lifetime Member
-            </Link>
+            <Link to="/settings/billing" className="coral-stamp">Lifetime member</Link>
           ) : subStatus?.planType === 'YEARLY' ? (
-            <Link
-              to="/settings/billing"
-              className="px-2.5 py-1 rounded-[6px] border border-[var(--color-rule-2)] bg-[var(--color-cotton)] fig text-xs text-[var(--color-ink-2)]"
-            >
-              Pro Yearly (Renews{' '}
-              {subStatus.renewsAt
-                ? new Date(subStatus.renewsAt).toLocaleDateString('en-GB', {
-                    day: '2-digit',
-                    month: 'short',
-                    year: 'numeric',
-                  })
-                : 'Annual'}
-              )
-            </Link>
+            <Link to="/settings/billing" className="coral-stamp">Pro yearly</Link>
           ) : (
-            <div className="flex items-center gap-2 px-2.5 py-1 rounded-[6px] border border-[var(--color-rule-2)] bg-[var(--color-cotton)]">
-              <span className="fig text-xs text-[var(--color-ink-2)]">
-                Free Plan: {subStatus?.remainingApplications ?? 1}/1 monthly application remaining
-              </span>
-              <button
-                type="button"
-                onClick={() => triggerQuotaExceeded()}
-                className="btn-ink min-h-6 px-2.5 text-xs"
-              >
-                Upgrade
-              </button>
-            </div>
+            <span className="tk-plan">
+              Free plan: {subStatus?.remainingApplications ?? 1} of 1 applications left this month
+              <button type="button" onClick={() => triggerQuotaExceeded()} className="lp-link tk-upgrade">Upgrade</button>
+            </span>
           )}
+          <Link to="/jobs" className="btn-ink">Find more jobs</Link>
+        </div>
+      </header>
 
-          <span className="text-xs text-[var(--color-muted)]">Mode</span>
-          <div className="groove-well p-1 inline-flex items-center gap-1" role="group" aria-label="Execution mode">
-            <button
-              type="button"
-              onClick={() => setExecutionMode('copilot')}
-              className={`px-3 py-1.5 rounded-[8px] text-xs font-medium cursor-pointer transition-colors ${
-                executionMode === 'copilot'
-                  ? 'bg-[var(--color-cotton)] text-[var(--color-ink)] shadow-[var(--shadow-card)]'
-                  : 'text-[var(--color-muted)]'
-              }`}
-            >
-              Co-Pilot
-            </button>
-            <button
-              type="button"
-              onClick={() => setExecutionMode('autopilot')}
-              className={`px-3 py-1.5 rounded-[8px] text-xs font-medium cursor-pointer transition-colors ${
-                executionMode === 'autopilot'
-                  ? 'bg-[var(--color-cotton)] text-[var(--color-ink)] shadow-[var(--shadow-card)]'
-                  : 'text-[var(--color-muted)]'
-              }`}
-            >
-              Autopilot
-            </button>
-          </div>
-        </div>
-      </div>
+      {data?.isDemo && (
+        <p className="tk-note">The server is offline, so these are sample roles to show how the tracker works.</p>
+      )}
+      {actionError && <p role="alert" className="jd-alert">{actionError}</p>}
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="stock-card p-4">
-          <div className="text-xs text-[var(--color-muted)]">Matched today</div>
-          <div className="fig mt-1 text-2xl font-medium text-[var(--color-ink)]">
-            {telemetry.matchedToday}
+      <section className={`tk-auto${autoOpen ? ' is-open' : ''}`} aria-label="Auto-apply">
+        <button type="button" className="tk-auto-bar" aria-expanded={autoOpen} onClick={() => setAutoOpen((o) => !o)}>
+          <span className="tk-auto-state" data-on={autoApply?.enabled ? 'true' : 'false'}>
+            Auto-apply {autoApply?.enabled ? 'on' : 'off'}
+          </span>
+          {autoApply && (
+            <span className="tk-auto-meta">
+              {autoApply.enabled
+                ? `${autoApply.appliedToday} of ${autoApply.dailyLimit} sent today, matches at ${Math.round(autoApply.minScore * 100)}% or higher`
+                : 'Turn it on to send your best ready matches each day'}
+            </span>
+          )}
+          {needsYou > 0 && <span className="tk-auto-need">{needsYou} need{needsYou === 1 ? 's' : ''} you</span>}
+          <span className="tk-auto-open">
+            {autoOpen ? 'Hide settings' : 'Settings'}
+            <ChevronDown size={16} aria-hidden="true" />
+          </span>
+        </button>
+        {autoOpen && (
+          <div className="tk-auto-body">
+            <AutoApplyPanel
+              onShowNeedsYou={() => {
+                setStage('NEEDS_ATTENTION');
+                setAutoOpen(false);
+                document.getElementById('tracker')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }}
+            />
           </div>
-        </div>
-        <div className="stock-card p-4">
-          <div className="text-xs text-[var(--color-muted)]">Ready for review</div>
-          <div className="fig mt-1 text-2xl font-medium text-[var(--color-paid)]">
-            {telemetry.readyCount}
-          </div>
-        </div>
-        <div className="stock-card p-4">
-          <div className="text-xs text-[var(--color-muted)]">Submitted / Daily cap</div>
-          <div className="fig mt-1 text-2xl font-medium text-[var(--color-ink)]">
-            {telemetry.appliedCount} / {DAILY_CAP}
-          </div>
-        </div>
-        <div className="stock-card p-4">
-          <div className="text-xs text-[var(--color-muted)]">Avg match score</div>
-          <div className="fig mt-1 text-2xl font-medium text-[var(--color-ink)]">
-            {telemetry.avgScore}%
-          </div>
-        </div>
-      </div>
+        )}
+      </section>
 
-      <div className="stock-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-        <div className="text-[var(--color-ink-2)]">
-          <strong className="font-medium text-[var(--color-ink)]">Chrome Extension sync:</strong>{' '}
-          Open any Greenhouse, Lever, Ashby, or Workday application tab and click{' '}
-          <span className="fig">Sync JWT from Web Tab</span> in the AutoApply popup.
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <Link to="/onboarding" className="btn-card min-h-8 px-3 text-xs">
-            Edit Resume &amp; Vault
-          </Link>
-          <Link to="/settings/billing" className="btn-card min-h-8 px-3 text-xs">
-            Billing &amp; Quota
-          </Link>
-        </div>
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-1.5">
-          {STATUS_TABS.map((tab) => {
-            const active = statusFilter === tab.value;
-            return (
+      <section id="tracker" className="tk-board" aria-label="Your jobs">
+        <ol className="tk-stages" aria-label="Filter by stage">
+          {STAGES.map((s) => (
+            <li key={s.value}>
               <button
-                key={tab.value}
                 type="button"
-                onClick={() => {
-                  setStatusFilter(tab.value);
-                  setSelectedIndex(0);
-                }}
-                className={`px-3 py-1.5 rounded-[6px] text-xs font-medium border cursor-pointer transition-colors ${
-                  active
-                    ? 'bg-[var(--color-board)] text-[var(--color-board-type)] border-[var(--color-board)]'
-                    : 'bg-[var(--color-cotton)] text-[var(--color-ink-2)] border-[var(--color-rule-2)] hover:border-[var(--color-muted)]'
-                }`}
+                aria-pressed={stage === s.value}
+                onClick={() => pickStage(s.value)}
+                className="tk-stage"
+                data-kind={s.value === 'NEEDS_ATTENTION' ? 'needs' : undefined}
               >
-                {tab.label}
+                <b>{counts[s.value] ?? 0}</b>
+                <span>{s.label}</span>
               </button>
-            );
-          })}
-        </div>
+            </li>
+          ))}
+        </ol>
 
-        <div className="text-xs text-[var(--color-muted)] hidden sm:flex items-center gap-2">
-          <kbd className="px-1.5 py-0.5 rounded border border-[var(--color-rule-2)] bg-[var(--color-cotton)] fig">
-            j
-          </kbd>
-          <kbd className="px-1.5 py-0.5 rounded border border-[var(--color-rule-2)] bg-[var(--color-cotton)] fig">
-            k
-          </kbd>
-          <span>navigate</span>
-          <kbd className="px-1.5 py-0.5 rounded border border-[var(--color-rule-2)] bg-[var(--color-cotton)] fig">
-            Enter
-          </kbd>
-          <span>open review</span>
-        </div>
-      </div>
-
-      <div className="stock-card overflow-hidden">
-        {isLoading ? (
-          <div className="p-8 text-sm text-[var(--color-muted)]">Loading pipeline...</div>
-        ) : apps.length === 0 ? (
-          <div className="p-8 text-sm text-[var(--color-muted)]">
-            No applications in this status.{' '}
-            <Link to="/jobs" className="text-[var(--color-accent-2)] underline">
-              Browse live jobs
-            </Link>
+        <div className="tk-toolbar">
+          <label className="tk-search">
+            <Search size={16} aria-hidden="true" />
+            <span className="sr-only">Search your jobs</span>
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setSelectedIndex(0);
+              }}
+              placeholder="Search by role, company or city"
+            />
+          </label>
+          <div className="tk-toolbar-right">
+            {stage !== 'ALL' && (
+              <button type="button" className="tk-clear" onClick={() => setStage('ALL')}>
+                Showing {STATUS_LABEL[stage]}, show all
+              </button>
+            )}
+            {archived > 0 && stage === 'ALL' && (
+              <label className="tk-check">
+                <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />
+                Show {archived} not interested
+              </label>
+            )}
+            <label className="tk-sort">
+              <span>Sort</span>
+              <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} className="field-input">
+                <option value="match">Best match</option>
+                <option value="newest">Newest</option>
+              </select>
+            </label>
           </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+        </div>
+
+        <div className="tk-table-wrap">
+          {isLoading ? (
+            <p className="tk-empty">Loading your jobs…</p>
+          ) : isError ? (
+            <div className="tk-empty">
+              <p>We could not load your jobs.</p>
+              <button type="button" className="btn-line" onClick={() => void refetch()}>Try again</button>
+            </div>
+          ) : rows.length === 0 ? (
+            <div className="tk-empty">
+              <p>{all.length === 0 ? 'No matches yet. As companies post roles that fit your resume, they land here.' : 'No jobs here.'}</p>
+              <Link to="/jobs" className="btn-line">Browse open roles</Link>
+            </div>
+          ) : (
+            <table className="tk-table">
               <thead>
-                <tr className="border-b border-[var(--color-rule)] text-xs font-medium text-[var(--color-muted)] bg-[var(--color-paper)]">
-                  <th className="py-2.5 px-4">Role</th>
-                  <th className="py-2.5 px-4">Company</th>
-                  <th className="py-2.5 px-4">Match</th>
-                  <th className="py-2.5 px-4">Status</th>
-                  <th className="py-2.5 px-4 text-right">Actions</th>
+                <tr>
+                  <th scope="col">Job position</th>
+                  <th scope="col">Company</th>
+                  <th scope="col">Match</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Applies on</th>
+                  <th scope="col">Saved</th>
+                  <th scope="col"><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
-              <tbody
-                tabIndex={0}
-                onKeyDown={handleKeyDown}
-                className="divide-y divide-[var(--color-rule)] text-sm focus:outline-none"
-              >
-                {apps.map((app, idx) => {
+              <tbody tabIndex={0} onKeyDown={handleKeyDown} aria-label="Jobs, use j and k to move and Enter to open">
+                {rows.map((app, idx) => {
                   const pct = Math.round(app.similarityScore * 100);
-                  const isSelected = idx === selectedIndex;
+                  const name = companyName(app.companySlug);
                   return (
                     <tr
                       key={app.id}
-                      onClick={() => setSelectedIndex(idx)}
-                      className={`transition-colors ${
-                        isSelected
-                          ? 'bg-[var(--color-paper-2)]/70'
-                          : 'hover:bg-[var(--color-paper)]/50'
-                      }`}
+                      className={idx === selectedIndex ? 'is-selected' : undefined}
+                      onClick={() => navigate(`/applications/${app.id}`)}
                     >
-                      <td className="py-3 px-4">
-                        <Link
-                          to={`/applications/${app.id}`}
-                          className="font-medium text-[var(--color-ink)] hover:text-[var(--color-accent-2)]"
-                        >
+                      <td>
+                        <Link to={`/applications/${app.id}`} className="tk-role" onClick={(e) => e.stopPropagation()}>
                           {app.jobTitle}
                         </Link>
-                        <div className="text-xs text-[var(--color-muted)]">
-                          {app.location}
-                          {app.remote ? ' · Remote' : ''}
-                        </div>
+                        <span className="tk-sub">{app.location}{app.remote && !/remote/i.test(app.location) ? ', remote' : ''}</span>
                       </td>
-                      <td className="py-3 px-4 text-[var(--color-ink-2)] font-medium">
-                        {app.companySlug}
-                      </td>
-                      <td className="py-3 px-4">
-                        <span
-                          className={`fig inline-block px-2 py-0.5 rounded-[4px] text-xs font-medium border ${
-                            pct >= 85
-                              ? 'border-[var(--color-success)]/40 text-[var(--color-success)] bg-[var(--color-success)]/10'
-                              : 'border-[var(--color-rule-2)] text-[var(--color-ink-2)] bg-[var(--color-paper)]'
-                          }`}
-                        >
-                          {pct}%
+                      <td>
+                        <span className="tk-co">
+                          <span className="tk-logo" aria-hidden="true">{name.charAt(0)}</span>
+                          {name}
                         </span>
                       </td>
-                      <td className="py-3 px-4">
-                        <span className="fig text-xs text-[var(--color-ink-2)]">
-                          {app.status}
+                      <td>
+                        <span className="tk-match">
+                          <b className={pct >= 85 ? 'is-strong' : undefined}>{pct}%</b>
+                          <span className="tk-meter" aria-hidden="true"><i style={{ transform: `scaleX(${Math.min(1, app.similarityScore)})` }} /></span>
                         </span>
                       </td>
-                      <td className="py-3 px-4 text-right">
-                        <div className="inline-flex items-center gap-1.5">
-                          <Link
-                            to={`/applications/${app.id}`}
-                            className="btn-card min-h-8 px-2.5 text-xs"
-                          >
-                            Review
-                          </Link>
+                      <td>
+                        <span className="tk-status" data-status={app.status}>{STATUS_LABEL[app.status] ?? app.status}</span>
+                        {app.status === 'NEEDS_ATTENTION' && app.errorMessage && <span className="tk-why">{app.errorMessage}</span>}
+                      </td>
+                      <td className="tk-sub-cell">{PROVIDER[app.atsProvider ?? ''] ?? app.atsProvider ?? 'Career page'}</td>
+                      <td className="tk-sub-cell">{savedOn(app.createdAt)}</td>
+                      <td>
+                        <div className="tk-actions">
                           {app.status === 'READY_FOR_REVIEW' && (
                             <>
-                              <button
-                                type="button"
-                                title="Approve"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  statusMutation.mutate({ id: app.id, status: 'APPROVED' });
-                                }}
-                                className="btn-ink min-h-8 px-2.5 text-xs"
-                              >
-                                <Check className="h-3.5 w-3.5" strokeWidth={1.75} />
+                              <button type="button" className="tk-icon" title="Approve" aria-label={`Approve ${app.jobTitle}`} onClick={(e) => act(e, app, 'APPROVED')}>
+                                <Check size={16} strokeWidth={2} aria-hidden="true" />
                               </button>
-                              <button
-                                type="button"
-                                title="Reject"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  statusMutation.mutate({ id: app.id, status: 'REJECTED' });
-                                }}
-                                className="btn-card min-h-8 px-2.5 text-xs"
-                              >
-                                <X className="h-3.5 w-3.5" strokeWidth={1.75} />
+                              <button type="button" className="tk-icon" title="Not interested" aria-label={`Not interested in ${app.jobTitle}`} onClick={(e) => act(e, app, 'REJECTED')}>
+                                <X size={16} strokeWidth={2} aria-hidden="true" />
                               </button>
                             </>
+                          )}
+                          {app.status === 'NEEDS_ATTENTION' && (
+                            <button type="button" className="btn-line tk-small" onClick={(e) => act(e, app, 'APPLIED')}>
+                              Mark applied
+                            </button>
                           )}
                           <a
                             href={app.jobUrl}
                             target="_blank"
                             rel="noreferrer"
-                            title="Open ATS job"
-                            className="p-1.5 text-[var(--color-muted)] hover:text-[var(--color-ink)]"
+                            className="tk-icon"
+                            title="Open the job post"
+                            aria-label={`Open ${app.jobTitle} on the employer's site`}
+                            onClick={(e) => e.stopPropagation()}
                           >
-                            <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.5} />
+                            <ExternalLink size={16} strokeWidth={1.75} aria-hidden="true" />
                           </a>
                         </div>
                       </td>
@@ -361,9 +311,14 @@ export function DashboardPage() {
                 })}
               </tbody>
             </table>
-          </div>
+          )}
+        </div>
+        {rows.length > 0 && (
+          <p className="tk-foot">
+            {rows.length} {rows.length === 1 ? 'job' : 'jobs'}. Use the extension on any Greenhouse, Lever, Ashby or Workday page to fill the form with your details.
+          </p>
         )}
-      </div>
+      </section>
     </div>
   );
 }

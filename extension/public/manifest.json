@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
   "name": "AutoApply — ATS Form Filler",
-  "version": "1.0.0",
-  "description": "Populates Greenhouse, Lever, Ashby, and Workday job applications from your AutoApply tailored resume and vault.",
-  "permissions": ["storage", "activeTab", "scripting"],
+  "version": "1.1.0",
+  "description": "Fills Greenhouse, Lever, Ashby and Workday applications from your AutoApply profile, and can submit your ready matches for you when you turn auto-apply on.",
+  "permissions": ["storage", "activeTab", "scripting", "alarms"],
   "host_permissions": [
     "https://boards.greenhouse.io/*",
     "https://job-boards.greenhouse.io/*",

@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>AutoApply content-script harness</title>
+    <style>
+      body { font: 14px system-ui, sans-serif; margin: 24px; }
+      #stage { margin-block: 16px; padding: 16px; border: 1px dashed #999; }
+      label { display: block; margin-top: 8px; }
+      pre { white-space: pre-wrap; background: #f4f4f4; padding: 12px; }
+    </style>
+    <!--
+      Manual test page for the built Greenhouse content script (dist/content-greenhouse.js).
+      Run `npm run build`, open this file in Chrome, and read the results below.
+      It stands in for chrome.runtime so the real bundle runs outside the extension.
+    -->
+    <script>
+      window.__listeners = [];
+      Object.defineProperty(window, 'chrome', {
+        configurable: true,
+        value: { runtime: { onMessage: { addListener: (fn) => window.__listeners.push(fn) } } },
+      });
+    </script>
+    <script src="../dist/content-greenhouse.js"></script>
+  </head>
+  <body>
+    <h1>Content-script harness</h1>
+    <div id="stage"></div>
+    <pre id="out">running...</pre>
+    <script>
+      const PDF = btoa('%PDF-1.4 test');
+      const basePayload = {
+        applicationId: 'a1', jobUrl: 'https://boards.greenhouse.io/x/jobs/1', atsProvider: 'GREENHOUSE',
+        resume: { name: 'Priya Sharma', email: 'priya@example.com', phone: '+91 90000 00000' },
+        vault: { linkedinUrl: 'https://linkedin.com/in/priya', githubUrl: '', portfolioUrl: '' },
+        pdfBase64: PDF, pdfFilename: 'priya-resume.pdf', screeningAnswers: [],
+      };
+
+      const baseForm = (extra = '') => `
+        <form id="application_form" onsubmit="event.preventDefault(); document.getElementById('stage').innerHTML = '<h2>Thank you for applying!</h2>';">
+          <label for="first_name">First Name *</label><input id="first_name" required>
+          <label for="last_name">Last Name *</label><input id="last_name" required>
+          <label for="email">Email *</label><input id="email" type="email" required>
+          <label for="phone">Phone</label><input id="phone">
+          <label for="resume">Resume/CV *</label><input id="resume" type="file" required>
+          ${extra}
+          <button type="submit" id="submit_app">Submit Application</button>
+        </form>`;
+
+      const cases = [
+        { name: 'complete form is submitted', html: baseForm(), payload: basePayload, expect: 'clicked' },
+        {
+          name: 'unanswered required question stops',
+          html: baseForm('<label for="q1">Why do you want to work here? *</label><textarea id="q1" required></textarea>'),
+          payload: basePayload, expect: 'NEEDS_ATTENTION',
+        },
+        {
+          name: 'saved screening answer is filled, then submitted',
+          html: baseForm('<label for="q2">What is your notice period? *</label><textarea id="q2" required></textarea>'),
+          payload: { ...basePayload, screeningAnswers: [{ id: 'n', question: 'What is your notice period?', answer: '30 days', required: true }] },
+          expect: 'clicked',
+        },
+        { name: 'CAPTCHA stops', html: baseForm('<div class="g-recaptcha" data-sitekey="abc"></div>'), payload: basePayload, expect: 'NEEDS_ATTENTION' },
+        { name: 'missing PDF stops', html: baseForm(), payload: { ...basePayload, pdfBase64: undefined }, expect: 'NEEDS_ATTENTION' },
+        {
+          name: 'unchecked required consent stops',
+          html: baseForm('<label><input type="checkbox" name="consent" required> I agree to the privacy notice</label>'),
+          payload: basePayload, expect: 'NEEDS_ATTENTION',
+        },
+      ];
+
+      const send = (msg) => new Promise((resolve) => {
+        let answered = false;
+        for (const fn of window.__listeners) {
+          fn(msg, {}, (res) => { answered = true; resolve(res); });
+        }
+        setTimeout(() => !answered && resolve({ stage: 'no-answer' }), 5000);
+      });
+
+      (async () => {
+        const results = [];
+        const ping = await send({ type: 'AUTOAPPLY_PING' });
+        results.push({ name: 'ping', pass: ping?.ready === true });
+        for (const c of cases) {
+          document.getElementById('stage').innerHTML = c.html;
+          const res = await send({ type: 'AUTOAPPLY_FILL', payload: c.payload, mode: 'auto' });
+          await new Promise((r) => setTimeout(r, 50));
+          const got = res.stage === 'clicked' ? 'clicked' : res.outcome;
+          const thanked = document.getElementById('stage').textContent.includes('Thank you for applying');
+          results.push({
+            name: c.name, pass: got === c.expect && (got !== 'clicked' || thanked),
+            got, thanked, reason: res.reason, filledFields: res.filledFields,
+          });
+        }
+        // review mode fills and never submits
+        document.getElementById('stage').innerHTML = baseForm();
+        const review = await send({ type: 'AUTOAPPLY_FILL', payload: basePayload, mode: 'review' });
+        results.push({
+          name: 'review mode fills without submitting',
+          pass: review.filledFields >= 3 && !document.getElementById('stage').textContent.includes('Thank you'),
+          filledFields: review.filledFields,
+        });
+        window.__results = results;
+        document.getElementById('out').textContent =
+          `${results.filter((r) => r.pass).length}/${results.length} passed\n\n` + JSON.stringify(results, null, 2);
+      })();
+    </script>
+  </body>
+</html>
