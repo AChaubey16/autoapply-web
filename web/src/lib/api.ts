@@ -56,6 +56,30 @@ function isNetworkError(err: unknown): boolean {
   return err instanceof TypeError;
 }
 
+/**
+ * Sample data may stand in for a failed call only for the demo account, or in
+ * a dev build when the server cannot be reached at all. A real user never sees
+ * sample jobs, and a real 401, 402 or 500 is never dressed up as success.
+ */
+function canUseDemo(err: unknown): boolean {
+  return isDemoSession() || (DEMO_MODE && isNetworkError(err));
+}
+
+/** Demo only: status changes the user made, so approve and reject stick. */
+const DEMO_STATUS_KEY = 'autoapply_demo_app_status';
+function readDemoStatuses(): Record<string, ApplicationStatus> {
+  try {
+    const raw = localStorage.getItem(DEMO_STATUS_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, ApplicationStatus>) : {};
+  } catch {
+    return {};
+  }
+}
+function demoApplications(): ApplicationSummary[] {
+  const changed = readDemoStatuses();
+  return DEMO_APPLICATIONS.map((a) => (changed[a.id] ? { ...a, status: changed[a.id]! } : a));
+}
+
 function readDemoUser(): UserProfile | null {
   try {
     const raw = localStorage.getItem(DEMO_USER_KEY);
@@ -195,6 +219,17 @@ async function request<T>(
   }
 
   return (await res.json()) as T;
+}
+
+/**
+ * What to tell the user when an action failed. Null for a used-up free plan,
+ * which already opens the upgrade dialog.
+ */
+export function actionErrorMessage(err: unknown): string | null {
+  if (err instanceof ApiError && err.status === 402) return null;
+  if (err instanceof ApiError && err.status === 401) return 'Your session has ended. Sign in again, then retry.';
+  if (isNetworkError(err)) return 'We could not reach AutoApply. Check your connection and try again.';
+  return 'That did not go through. Try again in a minute.';
 }
 
 /**
@@ -378,7 +413,8 @@ export const api = {
         return { ...data, content: filtered, totalElements: filtered.length };
       }
       return data;
-    } catch {
+    } catch (err) {
+      if (!canUseDemo(err)) throw err;
       const filtered = DEMO_JOBS.filter((j) => {
         if (params.companySlug && j.companySlug !== params.companySlug) return false;
         if (params.remote !== undefined && j.remote !== params.remote) return false;
@@ -414,11 +450,12 @@ export const api = {
         true
       );
       return { ...page, content: page.content.map(fromServerStatus) };
-    } catch {
+    } catch (err) {
+      if (!canUseDemo(err)) throw err;
       const filtered =
         params.status && params.status !== 'ALL'
-          ? DEMO_APPLICATIONS.filter((a) => a.status === params.status)
-          : DEMO_APPLICATIONS;
+          ? demoApplications().filter((a) => a.status === params.status)
+          : demoApplications();
       return { ...paginateDemo(filtered, params.page ?? 0, params.size ?? 50), isDemo: true };
     }
   },
@@ -432,8 +469,9 @@ export const api = {
       );
       const found = page.content.find((a) => a.id === id);
       return found ? fromServerStatus(found) : null;
-    } catch {
-      return DEMO_APPLICATIONS.find((a) => a.id === id) ?? DEMO_APPLICATIONS[0] ?? null;
+    } catch (err) {
+      if (!canUseDemo(err)) throw err;
+      return demoApplications().find((a) => a.id === id) ?? null;
     }
   },
 
@@ -451,8 +489,10 @@ export const api = {
         true
       );
       return fromServerStatus(updated);
-    } catch {
-      const existing = DEMO_APPLICATIONS.find((a) => a.id === id) ?? DEMO_APPLICATIONS[0]!;
+    } catch (err) {
+      const existing = canUseDemo(err) ? demoApplications().find((a) => a.id === id) : undefined;
+      if (!existing) throw err;
+      localStorage.setItem(DEMO_STATUS_KEY, JSON.stringify({ ...readDemoStatuses(), [id]: status }));
       return { ...existing, status, updatedAt: new Date().toISOString() };
     }
   },
@@ -464,7 +504,8 @@ export const api = {
         {},
         true
       );
-    } catch {
+    } catch (err) {
+      if (!canUseDemo(err)) throw err;
       const app = await api.getApplicationDetail(id);
       const resume = app?.tailoredResumeJson
         ? (JSON.parse(app.tailoredResumeJson) as MasterResumeJson)
@@ -504,7 +545,8 @@ export const api = {
   async getBillingStatus(): Promise<SubscriptionStatus> {
     try {
       return await request<SubscriptionStatus>('/billing/status', {}, true);
-    } catch {
+    } catch (err) {
+      if (!canUseDemo(err)) throw err;
       try {
         const raw = localStorage.getItem('autoapply_demo_plan');
         if (raw) return JSON.parse(raw) as SubscriptionStatus;
@@ -523,11 +565,14 @@ export const api = {
         '/billing/checkout',
         {
           method: 'POST',
-          body: JSON.stringify({ planType }),
+          body: JSON.stringify({ planType, gateway: 'RAZORPAY' }),
         },
         true
       );
-    } catch {
+    } catch (err) {
+      // Never hand out a paid plan because checkout failed: only the demo account
+      // (or a dev build with no server) pretends to activate one.
+      if (!canUseDemo(err)) throw err;
       const next: SubscriptionStatus =
         planType === 'YEARLY'
           ? {

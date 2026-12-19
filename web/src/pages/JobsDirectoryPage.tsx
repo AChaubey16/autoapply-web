@@ -47,7 +47,7 @@ export function JobsDirectoryPage() {
   const [page, setPage] = useState(0);
   const [expandedJobId, setExpandedJobId] = useState<string | null>(null);
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: queryKeys.jobs({
       q: queryText || undefined,
       remote: remoteOnly,
@@ -239,6 +239,11 @@ export function JobsDirectoryPage() {
         <div className="stock-card overflow-hidden">
           {isLoading ? (
             <div className="p-8 text-sm text-[var(--color-muted)]">Loading indexed roles…</div>
+          ) : isError ? (
+            <div role="alert" className="p-8 text-sm text-[var(--color-ink-2)] space-y-3">
+              <p>We could not load jobs right now.</p>
+              <button type="button" className="btn-line" onClick={() => void refetch()}>Try again</button>
+            </div>
           ) : jobs.length === 0 ? (
             <div className="p-8 text-sm text-[var(--color-muted)]">
               No roles match your current filters. Clear search or switch ATS provider.

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { api } from '@/lib/api';
+import { api, getStoredToken } from '@/lib/api';
 import { useSubscriptionStatus } from '@/lib/useSubscriptionStatus';
 import type { PlanType } from '@shared/types/api';
 
@@ -9,6 +9,7 @@ export function PricingSection() {
   const navigate = useNavigate();
   const { data: status, invalidate } = useSubscriptionStatus();
   const [notice, setNotice] = useState<string | null>(null);
+  const [checkoutError, setCheckoutError] = useState<string | null>(null);
 
   const checkoutMutation = useMutation({
     mutationFn: (plan: Exclude<PlanType, 'FREE'>) => api.createCheckout(plan),
@@ -18,15 +19,30 @@ export function PricingSection() {
         window.location.href = res.checkoutUrl;
         return;
       }
+      setCheckoutError(null);
       setNotice(
         res.planType === 'LIFETIME'
           ? 'Founder Lifetime plan activated.'
           : 'Pro Yearly plan activated.'
       );
     },
+    onError: (err) => {
+      setNotice(null);
+      void err;
+      setCheckoutError('Checkout did not start, and you have not been charged. Try again in a minute.');
+    },
   });
 
   const currentPlan = status?.planType ?? 'FREE';
+
+  /** A plan belongs to an account: visitors sign up first, then come back here. */
+  const buy = (plan: Exclude<PlanType, 'FREE'>) => {
+    if (!getStoredToken()) {
+      navigate('/auth?mode=signup&next=%2Fpricing');
+      return;
+    }
+    checkoutMutation.mutate(plan);
+  };
 
   return (
     <div className="plans-wrap">
@@ -36,6 +52,8 @@ export function PricingSection() {
           <span className="coral-stamp">Active</span>
         </div>
       )}
+
+      {checkoutError && <p role="alert" className="flow-error">{checkoutError}</p>}
 
       <div className="plans">
         {/* Free Starter */}
@@ -97,7 +115,7 @@ export function PricingSection() {
           <button
             type="button"
             disabled={checkoutMutation.isPending || currentPlan === 'YEARLY' || currentPlan === 'LIFETIME'}
-            onClick={() => checkoutMutation.mutate('YEARLY')}
+            onClick={() => buy('YEARLY')}
             className="btn-line plan-action"
           >
             {currentPlan === 'YEARLY'
@@ -133,7 +151,7 @@ export function PricingSection() {
           <button
             type="button"
             disabled={checkoutMutation.isPending || currentPlan === 'LIFETIME'}
-            onClick={() => checkoutMutation.mutate('LIFETIME')}
+            onClick={() => buy('LIFETIME')}
             className="btn-ink plan-action"
           >
             {currentPlan === 'LIFETIME'

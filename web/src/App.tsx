@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider } from '@/lib/auth';
 import { subscribeQuotaExceeded } from '@/lib/api';
 import { Shell } from '@/components/Shell';
@@ -26,6 +26,19 @@ const queryClient = new QueryClient({
   },
 });
 
+/**
+ * BrowserRouter keeps the old scroll position on a new page, so finishing
+ * onboarding used to land halfway down the tracker. Start each page at the top;
+ * a change of query string or #anchor on the same page is left alone.
+ */
+function ScrollToTop() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pathname]);
+  return null;
+}
+
 export function App() {
   const [upgradeOpen, setUpgradeOpen] = useState(false);
 
@@ -36,6 +49,7 @@ export function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
+        <ScrollToTop />
         <AuthProvider>
           <Shell>
             <Routes>

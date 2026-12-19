@@ -2,7 +2,7 @@ import { Fragment, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Check, ExternalLink, Minus } from 'lucide-react';
-import { api, getCachedResume, triggerQuotaExceeded } from '@/lib/api';
+import { actionErrorMessage, api, getCachedResume, triggerQuotaExceeded } from '@/lib/api';
 import { DEFAULT_SCREENING_ANSWERS } from '@/lib/demoData';
 import { queryKeys } from '@/lib/queryKeys';
 import { useSubscriptionStatus } from '@/lib/useSubscriptionStatus';
@@ -46,13 +46,17 @@ export function ApplicationReviewPage() {
   const [answers, setAnswers] = useState<ScreeningQuestionAnswer[]>(DEFAULT_SCREENING_ANSWERS);
   const [approveNotice, setApproveNotice] = useState<string | null>(null);
 
-  const { data: app, isLoading } = useQuery({
+  const [approveError, setApproveError] = useState<string | null>(null);
+
+  const { data: app, isLoading, isError, refetch } = useQuery({
     queryKey: queryKeys.applicationDetail(id),
     queryFn: () => api.getApplicationDetail(id),
   });
 
   const approveMutation = useMutation({
     mutationFn: () => api.updateApplicationStatus(id, 'APPROVED'),
+    onMutate: () => setApproveError(null),
+    onError: (err) => setApproveError(actionErrorMessage(err)),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['applications'] });
       void queryClient.invalidateQueries({ queryKey: queryKeys.applicationDetail(id) });
@@ -71,9 +75,8 @@ export function ApplicationReviewPage() {
     }
   }, [app?.tailoredResumeJson, originalResume]);
 
-  const jdText =
-    app?.jobDescription ??
-    'Build fault-tolerant distributed ledger services in Java and Go. Experience with PostgreSQL, idempotency keys, Redis Streams, high-throughput event processing, and zero-downtime schema migrations required. Familiarity with Kubernetes and observability tooling preferred.';
+  // Never invent a description: with none saved, the tab says so and links to the post.
+  const jdText = app?.jobDescription?.trim() ?? '';
 
   const keywords = useMemo(() => {
     const candidates = Array.from(new Set([...(originalResume.skills ?? []), ...COMMON_KEYWORDS].map((k) => k.trim()).filter(Boolean)));
@@ -91,6 +94,7 @@ export function ApplicationReviewPage() {
   /** The description with each keyword marked as one you have or one you lack. */
   const marked = useMemo(() => {
     const all = [...keywords.matched, ...keywords.missing].sort((a, b) => b.length - a.length);
+    if (!jdText) return [];
     if (all.length === 0) return [jdText];
     const re = new RegExp(`(${all.map(escapeRegex).join('|')})`, 'gi');
     const have = new Set(keywords.matched.map((k) => k.toLowerCase()));
@@ -106,6 +110,17 @@ export function ApplicationReviewPage() {
 
   if (isLoading) {
     return <div className="jd"><p className="tk-empty">Loading the job…</p></div>;
+  }
+
+  if (isError) {
+    return (
+      <div className="jd">
+        <div className="tk-empty">
+          <p>We could not load this job.</p>
+          <button type="button" className="btn-line" onClick={() => void refetch()}>Try again</button>
+        </div>
+      </div>
+    );
   }
 
   if (!app) {
@@ -183,6 +198,7 @@ export function ApplicationReviewPage() {
         <p className="jd-alert"><b>Auto-apply stopped:</b> {app.errorMessage}. Answer it below, or finish the form yourself on the job post.</p>
       )}
       {approveNotice && <p className="jd-ok">{approveNotice}</p>}
+      {approveError && <p role="alert" className="jd-alert">{approveError}</p>}
 
       <div className="jd-grid">
         <div className="jd-main">
@@ -200,11 +216,20 @@ export function ApplicationReviewPage() {
 
           {tab === 'job' && (
             <section id="panel-job" role="tabpanel" aria-labelledby="tab-job" className="jd-panel">
-              <p className="jd-legend">
-                <mark className="jd-have">On your resume</mark>
-                <mark className="jd-miss">Missing from your resume</mark>
-              </p>
-              <p className="jd-text">{marked}</p>
+              {jdText ? (
+                <>
+                  <p className="jd-legend">
+                    <mark className="jd-have">On your resume</mark>
+                    <mark className="jd-miss">Missing from your resume</mark>
+                  </p>
+                  <p className="jd-text">{marked}</p>
+                </>
+              ) : (
+                <p className="jd-text">
+                  We did not save the description for this job.{' '}
+                  <a href={app.jobUrl} target="_blank" rel="noreferrer" className="lp-link">Read it on the job post</a>.
+                </p>
+              )}
             </section>
           )}
 

@@ -353,35 +353,37 @@ export function OnboardingPage() {
               <h2 className="text-xl font-semibold text-[var(--color-ink)]">
                 Review your experience and skills
               </h2>
-              <span className="fig text-xs text-[var(--color-muted)]">MasterResumeJSON</span>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
-                <label className="block text-xs font-medium text-[var(--color-muted)] mb-1">
+                <label htmlFor="resume-name" className="block text-xs font-medium text-[var(--color-muted)] mb-1">
                   Full name
                 </label>
                 <input
+                  id="resume-name"
                   className="field-input"
                   value={resume.name}
                   onChange={(e) => setResume({ ...resume, name: e.target.value })}
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-[var(--color-muted)] mb-1">
+                <label htmlFor="resume-email" className="block text-xs font-medium text-[var(--color-muted)] mb-1">
                   Email
                 </label>
                 <input
+                  id="resume-email"
                   className="field-input"
                   value={resume.email}
                   onChange={(e) => setResume({ ...resume, email: e.target.value })}
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-[var(--color-muted)] mb-1">
+                <label htmlFor="resume-phone" className="block text-xs font-medium text-[var(--color-muted)] mb-1">
                   Phone
                 </label>
                 <input
+                  id="resume-phone"
                   className="field-input"
                   value={resume.phone}
                   onChange={(e) => setResume({ ...resume, phone: e.target.value })}
@@ -390,10 +392,11 @@ export function OnboardingPage() {
             </div>
 
             <div className="mt-4">
-              <label className="block text-xs font-medium text-[var(--color-muted)] mb-1">
+              <label htmlFor="resume-summary" className="block text-xs font-medium text-[var(--color-muted)] mb-1">
                 Summary
               </label>
               <textarea
+                id="resume-summary"
                 rows={3}
                 className="field-input resize-y"
                 value={resume.summary}

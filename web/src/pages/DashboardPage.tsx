@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 import { Check, ChevronDown, ExternalLink, Search, X } from 'lucide-react';
-import { api, triggerQuotaExceeded } from '@/lib/api';
+import { actionErrorMessage, api, triggerQuotaExceeded } from '@/lib/api';
 import { queryKeys } from '@/lib/queryKeys';
 import { useSubscriptionStatus } from '@/lib/useSubscriptionStatus';
 import { AutoApplyPanel } from '@/components/AutoApplyPanel';
@@ -36,6 +36,7 @@ export function DashboardPage() {
   const [showArchived, setShowArchived] = useState(false);
   const [autoOpen, setAutoOpen] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState(0);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: queryKeys.applications({ status: 'ALL' }),
@@ -46,10 +47,12 @@ export function DashboardPage() {
   const statusMutation = useMutation({
     mutationFn: ({ id, status }: { id: string; status: Extract<ApplicationStatus, 'APPROVED' | 'APPLIED' | 'REJECTED'> }) =>
       api.updateApplicationStatus(id, status),
+    onMutate: () => setActionError(null),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['applications'] });
       void queryClient.invalidateQueries({ queryKey: ['auto-apply'] });
     },
+    onError: (err) => setActionError(actionErrorMessage(err)),
   });
 
   const all = data?.content ?? [];
@@ -126,6 +129,7 @@ export function DashboardPage() {
       {data?.isDemo && (
         <p className="tk-note">The server is offline, so these are sample roles to show how the tracker works.</p>
       )}
+      {actionError && <p role="alert" className="jd-alert">{actionError}</p>}
 
       <section className={`tk-auto${autoOpen ? ' is-open' : ''}`} aria-label="Auto-apply">
         <button type="button" className="tk-auto-bar" aria-expanded={autoOpen} onClick={() => setAutoOpen((o) => !o)}>
