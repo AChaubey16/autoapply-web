@@ -118,13 +118,8 @@ export function getStoredToken(): string | null {
 }
 
 export function setStoredToken(token: string | null): void {
-  if (token) {
-    localStorage.setItem(JWT_STORAGE_KEY, token);
-    window.postMessage({ type: 'AUTOAPPLY_AUTH_SYNC', token }, '*');
-  } else {
-    localStorage.removeItem(JWT_STORAGE_KEY);
-    window.postMessage({ type: 'AUTOAPPLY_AUTH_SYNC', token: null }, '*');
-  }
+  if (token) localStorage.setItem(JWT_STORAGE_KEY, token);
+  else localStorage.removeItem(JWT_STORAGE_KEY);
 }
 
 export function getCachedResume(): MasterResumeJson {
@@ -462,14 +457,11 @@ export const api = {
 
   async getApplicationDetail(id: string): Promise<ApplicationSummary | null> {
     try {
-      const page = await request<PageResponse<ApplicationSummary>>(
-        '/applications?page=0&size=100',
-        {},
-        true
+      return fromServerStatus(
+        await request<ApplicationSummary>(`/applications/${encodeURIComponent(id)}`, {}, true)
       );
-      const found = page.content.find((a) => a.id === id);
-      return found ? fromServerStatus(found) : null;
     } catch (err) {
+      if (err instanceof ApiError && err.status === 404) return null;
       if (!canUseDemo(err)) throw err;
       return demoApplications().find((a) => a.id === id) ?? null;
     }
