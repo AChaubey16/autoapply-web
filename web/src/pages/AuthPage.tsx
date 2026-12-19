@@ -140,7 +140,7 @@ export function AuthPage() {
                   href={disabled ? undefined : oauthStartUrl(id)}
                   aria-disabled={disabled || undefined}
                   aria-describedby={help ? `help-${id}` : undefined}
-                  className="btn-card auth-social-btn"
+                  className="btn-line auth-social-btn"
                   data-provider={id}
                   onClick={(e) => {
                     if (disabled) e.preventDefault();

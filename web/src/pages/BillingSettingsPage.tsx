@@ -16,14 +16,14 @@ export function BillingSettingsPage() {
     <div className="container-page py-10 space-y-8">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold text-[var(--color-ink)]">
+          <h1 className="app-title">
             Billing &amp; monthly quota
           </h1>
           <p className="text-sm text-[var(--color-muted)]">
             Manage your AutoApply plan, monthly application allowance, and renewals.
           </p>
         </div>
-        <Link to="/dashboard" className="btn-card min-h-9 px-3 text-xs">
+        <Link to="/dashboard" className="btn-line min-h-9 px-3 text-xs">
           Back to dashboard
         </Link>
       </div>
@@ -58,7 +58,7 @@ export function BillingSettingsPage() {
               ? 'Lifetime Member'
               : status?.planType === 'YEARLY'
                 ? `Renews ${formatRenewalDate(status.renewsAt)}`
-                : 'Active · ₹0/mo'}
+                : 'Active, ₹0/mo'}
           </div>
         </div>
       </div>

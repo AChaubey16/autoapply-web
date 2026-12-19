@@ -83,7 +83,7 @@ export function UpgradeModal({ open, onClose }: UpgradeModalProps) {
               type="button"
               disabled={checkoutMutation.isPending}
               onClick={() => checkoutMutation.mutate('YEARLY')}
-              className="btn-card w-full mt-5"
+              className="btn-line w-full mt-5"
             >
               {checkoutMutation.isPending ? 'Processing...' : 'Choose Yearly (₹2,000)'}
             </button>

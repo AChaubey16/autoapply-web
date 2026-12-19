@@ -1,32 +1,48 @@
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, Check, ExternalLink } from 'lucide-react';
+import { ArrowLeft, Check, ExternalLink, Minus } from 'lucide-react';
 import { api, getCachedResume, triggerQuotaExceeded } from '@/lib/api';
 import { DEFAULT_SCREENING_ANSWERS } from '@/lib/demoData';
 import { queryKeys } from '@/lib/queryKeys';
 import { useSubscriptionStatus } from '@/lib/useSubscriptionStatus';
-import type { MasterResumeJson, ScreeningQuestionAnswer } from '@shared/types/api';
+import { PROVIDER, STATUS_LABEL, companyName } from '@/lib/jobs';
+import type { ApplicationStatus, MasterResumeJson, ScreeningQuestionAnswer } from '@shared/types/api';
 
-const JD_KEYWORDS = [
-  'Go',
-  'Java',
-  'PostgreSQL',
-  'Redis Streams',
-  'idempotency',
-  'Kubernetes',
-  'Flyway',
-  'pgvector',
-  'observability',
-  'gRPC',
+/** Common skills to look for in a description, on top of the ones on your resume. */
+const COMMON_KEYWORDS = ['Go', 'Java', 'Python', 'TypeScript', 'React', 'PostgreSQL', 'Redis', 'Kafka', 'Kubernetes', 'Docker', 'AWS', 'GCP', 'gRPC', 'GraphQL', 'Terraform', 'observability', 'idempotency', 'microservices', 'SQL'];
+
+const STEPS: Array<{ status: ApplicationStatus; label: string }> = [
+  { status: 'MATCHED', label: 'Matched' },
+  { status: 'TAILORING', label: 'Tailoring' },
+  { status: 'READY_FOR_REVIEW', label: 'Ready for review' },
+  { status: 'APPROVED', label: 'Approved' },
+  { status: 'APPLIED', label: 'Applied' },
 ];
+
+function stepIndex(status: ApplicationStatus): number {
+  if (status === 'NEEDS_ATTENTION' || status === 'FAILED') return 3;
+  const i = STEPS.findIndex((s) => s.status === status);
+  return i < 0 ? 0 : i;
+}
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function hasTerm(text: string, term: string): boolean {
+  return new RegExp(`(^|[^a-z0-9+#])${escapeRegex(term)}([^a-z0-9+#]|$)`, 'i').test(text);
+}
+
+type Tab = 'job' | 'resume' | 'questions';
 
 export function ApplicationReviewPage() {
   const { id = 'app-001' } = useParams<{ id: string }>();
   const queryClient = useQueryClient();
   const { isFreeExhausted } = useSubscriptionStatus();
 
-  const [centerTab, setCenterTab] = useState<'diff' | 'pdf'>('diff');
+  const [tab, setTab] = useState<Tab>('job');
+  const [resumeView, setResumeView] = useState<'changes' | 'preview'>('changes');
   const [answers, setAnswers] = useState<ScreeningQuestionAnswer[]>(DEFAULT_SCREENING_ANSWERS);
   const [approveNotice, setApproveNotice] = useState<string | null>(null);
 
@@ -39,13 +55,9 @@ export function ApplicationReviewPage() {
     mutationFn: () => api.updateApplicationStatus(id, 'APPROVED'),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['applications'] });
-      setApproveNotice(
-        'Approved. Open the ATS tab and click Auto-Fill in the AutoApply Chrome extension.'
-      );
-      window.postMessage(
-        { type: 'AUTOAPPLY_DISPATCH_AUTOFILL', applicationId: id, jobUrl: app?.jobUrl },
-        '*'
-      );
+      void queryClient.invalidateQueries({ queryKey: queryKeys.applicationDetail(id) });
+      setApproveNotice('Approved. Open the job post and press Auto-fill in the AutoApply extension, or let auto-apply send it.');
+      window.postMessage({ type: 'AUTOAPPLY_DISPATCH_AUTOFILL', applicationId: id, jobUrl: app?.jobUrl }, '*');
     },
   });
 
@@ -63,289 +75,265 @@ export function ApplicationReviewPage() {
     app?.jobDescription ??
     'Build fault-tolerant distributed ledger services in Java and Go. Experience with PostgreSQL, idempotency keys, Redis Streams, high-throughput event processing, and zero-downtime schema migrations required. Familiarity with Kubernetes and observability tooling preferred.';
 
-  const keywordAnalysis = useMemo(() => {
-    const resumeFlat = JSON.stringify(tailoredResume).toLowerCase();
+  const keywords = useMemo(() => {
+    const candidates = Array.from(new Set([...(originalResume.skills ?? []), ...COMMON_KEYWORDS].map((k) => k.trim()).filter(Boolean)));
+    const resumeFlat = JSON.stringify(tailoredResume);
     const matched: string[] = [];
     const missing: string[] = [];
-    for (const kw of JD_KEYWORDS) {
-      if (jdText.toLowerCase().includes(kw.toLowerCase())) {
-        if (resumeFlat.includes(kw.toLowerCase())) matched.push(kw);
-        else missing.push(kw);
-      }
+    for (const kw of candidates) {
+      if (!hasTerm(jdText, kw)) continue;
+      if (hasTerm(resumeFlat, kw)) matched.push(kw);
+      else missing.push(kw);
     }
     return { matched, missing };
-  }, [jdText, tailoredResume]);
+  }, [jdText, tailoredResume, originalResume.skills]);
+
+  /** The description with each keyword marked as one you have or one you lack. */
+  const marked = useMemo(() => {
+    const all = [...keywords.matched, ...keywords.missing].sort((a, b) => b.length - a.length);
+    if (all.length === 0) return [jdText];
+    const re = new RegExp(`(${all.map(escapeRegex).join('|')})`, 'gi');
+    const have = new Set(keywords.matched.map((k) => k.toLowerCase()));
+    return jdText.split(re).map((part, i) => {
+      if (i % 2 === 0) return <Fragment key={i}>{part}</Fragment>;
+      return (
+        <mark key={i} className={have.has(part.toLowerCase()) ? 'jd-have' : 'jd-miss'}>
+          {part}
+        </mark>
+      );
+    });
+  }, [jdText, keywords]);
 
   if (isLoading) {
-    return <div className="container-page py-12 text-sm text-[var(--color-muted)]">Loading workspace...</div>;
+    return <div className="jd"><p className="tk-empty">Loading the job…</p></div>;
   }
 
   if (!app) {
     return (
-      <div className="container-page py-12 text-sm text-[var(--color-muted)]">
-        Application not found. <Link to="/dashboard" className="underline">Back to dashboard</Link>
+      <div className="jd">
+        <p className="tk-empty">
+          This job is not in your tracker. <Link to="/dashboard" className="lp-link">Back to the job tracker</Link>
+        </p>
       </div>
     );
   }
 
+  const pct = Math.round(app.similarityScore * 100);
+  const name = companyName(app.companySlug);
+  const current = stepIndex(app.status);
+  const needsYou = app.status === 'NEEDS_ATTENTION' || app.status === 'FAILED';
+  const totalKw = keywords.matched.length + keywords.missing.length;
+  const canApprove = app.status === 'READY_FOR_REVIEW' || app.status === 'MATCHED' || app.status === 'TAILORING';
+
+  const approve = () => {
+    if (isFreeExhausted) {
+      triggerQuotaExceeded();
+      return;
+    }
+    approveMutation.mutate();
+  };
+
   return (
-    <div className="container-page py-6 space-y-4">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[var(--color-rule)] pb-4">
-        <div className="flex items-center gap-3">
-          <Link to="/dashboard" className="btn-card min-h-8 px-2.5 text-xs">
-            <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.5} />
-            <span>Pipeline</span>
-          </Link>
-          <div>
-            <h1 className="text-lg font-semibold text-[var(--color-ink)]">
-              {app.jobTitle} · {app.companySlug}
-            </h1>
-            <div className="text-xs text-[var(--color-muted)] flex items-center gap-3">
-              <span>{app.location}</span>
-              <span className="fig">Match {Math.round(app.similarityScore * 100)}%</span>
-              <span className="fig">{app.status}</span>
-            </div>
+    <div className="jd">
+      <Link to="/dashboard" className="jd-back">
+        <ArrowLeft size={16} aria-hidden="true" />
+        Job tracker
+      </Link>
+
+      <header className="jd-head">
+        <span className="jd-logo" aria-hidden="true">{name.charAt(0)}</span>
+        <div className="jd-head-main">
+          <h1 className="jd-title">{app.jobTitle}</h1>
+          <p className="jd-meta">
+            {name}, {app.location}{app.remote && !/remote/i.test(app.location) ? ', remote' : ''}. Applies on {PROVIDER[app.atsProvider ?? ''] ?? 'the company career page'}.
+          </p>
+        </div>
+        <div className="jd-head-side">
+          <span className="jd-score" aria-label={`${pct} percent match with your resume`}>
+            <b>{pct}%</b>
+            <span>match</span>
+          </span>
+          <div className="jd-head-actions">
+            <a href={app.jobUrl} target="_blank" rel="noreferrer" className="btn-line">
+              Open job post
+              <ExternalLink size={16} aria-hidden="true" />
+            </a>
+            {canApprove ? (
+              <button type="button" className="btn-ink" disabled={approveMutation.isPending} onClick={approve}>
+                <Check size={16} aria-hidden="true" />
+                {approveMutation.isPending ? 'Approving…' : 'Approve and auto-fill'}
+              </button>
+            ) : (
+              <span className="tk-status" data-status={app.status}>{STATUS_LABEL[app.status] ?? app.status}</span>
+            )}
           </div>
         </div>
+      </header>
 
-        <div className="flex items-center gap-2">
-          <a
-            href={app.jobUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="btn-card min-h-9 px-3 text-xs"
-          >
-            <span>Open ATS form</span>
-            <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.5} />
-          </a>
-        </div>
-      </div>
+      <ol className="jd-steps" aria-label="Where this application is">
+        {STEPS.map((s, i) => (
+          <li key={s.status} data-state={i < current ? 'done' : i === current ? (needsYou ? 'needs' : 'now') : 'next'} aria-current={i === current ? 'step' : undefined}>
+            <span className="jd-step-dot" aria-hidden="true">{i < current ? <Check size={14} strokeWidth={2.5} /> : i + 1}</span>
+            <span>{i === current && needsYou ? 'Needs you' : s.label}</span>
+          </li>
+        ))}
+      </ol>
 
-      {approveNotice && (
-        <div className="p-3 rounded-[6px] border border-[var(--color-success)]/40 bg-[var(--color-success)]/10 text-xs text-[var(--color-success)] flex items-center justify-between">
-          <span>{approveNotice}</span>
-          <span className="coral-stamp">APPROVED</span>
-        </div>
+      {needsYou && app.errorMessage && (
+        <p className="jd-alert"><b>Auto-apply stopped:</b> {app.errorMessage}. Answer it below, or finish the form yourself on the job post.</p>
       )}
+      {approveNotice && <p className="jd-ok">{approveNotice}</p>}
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        {/* Left Pane: Job Description with matched (green) & missing (amber) keywords */}
-        <section className="stock-card p-5 lg:col-span-4 space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-[var(--color-ink)]">Job description</h2>
-            <span className="fig text-xs text-[var(--color-muted)]">
-              {keywordAnalysis.matched.length} matched / {keywordAnalysis.missing.length} missing
-            </span>
-          </div>
-
-          <p className="text-sm leading-relaxed text-[var(--color-ink-2)]">{jdText}</p>
-
-          <div className="pt-3 border-t border-[var(--color-rule)] space-y-3">
-            <div>
-              <div className="text-xs font-medium text-[var(--color-success)] mb-1.5">
-                Matched keywords
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {keywordAnalysis.matched.map((kw) => (
-                  <span
-                    key={kw}
-                    className="fig px-2 py-0.5 text-xs rounded-[4px] bg-emerald-500/10 text-emerald-700 border border-emerald-500/30"
-                  >
-                    {kw}
-                  </span>
-                ))}
-              </div>
-            </div>
-
-            <div>
-              <div className="text-xs font-medium text-amber-700 mb-1.5">
-                Missing keywords
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {keywordAnalysis.missing.length === 0 ? (
-                  <span className="text-xs text-[var(--color-muted)]">None detected.</span>
-                ) : (
-                  keywordAnalysis.missing.map((kw) => (
-                    <span
-                      key={kw}
-                      className="fig px-2 py-0.5 text-xs rounded-[4px] bg-amber-500/15 text-amber-800 border border-amber-500/35"
-                    >
-                      {kw}
-                    </span>
-                  ))
-                )}
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* Center Pane: Tailored Single-Page PDF Sheet + Bullet Diff View */}
-        <section className="stock-card p-5 lg:col-span-5 space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="groove-well p-1 inline-flex gap-1">
-              <button
-                type="button"
-                onClick={() => setCenterTab('diff')}
-                className={`px-3 py-1 rounded-[8px] text-xs font-medium cursor-pointer ${
-                  centerTab === 'diff'
-                    ? 'bg-[var(--color-cotton)] text-[var(--color-ink)] shadow-[var(--shadow-card)]'
-                    : 'text-[var(--color-muted)]'
-                }`}
-              >
-                Bullet Diff
+      <div className="jd-grid">
+        <div className="jd-main">
+          <div className="jd-tabs" role="tablist" aria-label="Job sections">
+            {([
+              ['job', 'Job description'],
+              ['resume', 'Tailored resume'],
+              ['questions', `Application questions (${answers.length})`],
+            ] as Array<[Tab, string]>).map(([key, label]) => (
+              <button key={key} type="button" role="tab" id={`tab-${key}`} aria-selected={tab === key} aria-controls={`panel-${key}`} onClick={() => setTab(key)}>
+                {label}
               </button>
-              <button
-                type="button"
-                onClick={() => setCenterTab('pdf')}
-                className={`px-3 py-1 rounded-[8px] text-xs font-medium cursor-pointer ${
-                  centerTab === 'pdf'
-                    ? 'bg-[var(--color-cotton)] text-[var(--color-ink)] shadow-[var(--shadow-card)]'
-                    : 'text-[var(--color-muted)]'
-                }`}
-              >
-                Single-Page PDF
-              </button>
-            </div>
-            <span className="fig text-xs text-[var(--color-muted)]">1 page · ATS-safe</span>
-          </div>
-
-          {centerTab === 'diff' ? (
-            <div className="space-y-4">
-              <div className="p-3 rounded-[6px] border border-[var(--color-rule)] bg-[var(--color-paper)]/60">
-                <div className="text-xs font-medium text-[var(--color-muted)] mb-1">Summary</div>
-                <p className="text-xs text-[var(--color-muted)] line-through">
-                  {originalResume.summary}
-                </p>
-                <p className="mt-1.5 text-xs text-[var(--color-ink)] font-medium">
-                  {tailoredResume.summary}
-                </p>
-              </div>
-
-              {tailoredResume.experience.map((exp, idx) => {
-                const origExp = originalResume.experience[idx];
-                return (
-                  <div key={idx} className="space-y-2">
-                    <div className="text-xs font-semibold text-[var(--color-ink)]">
-                      {exp.title} · {exp.company}
-                    </div>
-                    {exp.bullets.map((bullet, bIdx) => {
-                      const origBullet = origExp?.bullets[bIdx];
-                      const changed = origBullet && origBullet !== bullet;
-                      return (
-                        <div
-                          key={bIdx}
-                          className="p-2.5 rounded-[6px] border border-[var(--color-rule)] text-xs space-y-1"
-                        >
-                          {changed && (
-                            <div className="text-[var(--color-muted)] line-through">
-                              − {origBullet}
-                            </div>
-                          )}
-                          <div className={changed ? 'text-emerald-800 font-medium' : 'text-[var(--color-ink-2)]'}>
-                            {changed ? `+ ${bullet}` : bullet}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            <article className="bg-white border border-[var(--color-rule-2)] rounded-[4px] p-6 shadow-sm text-[#1a1a1a] space-y-4 text-xs leading-normal">
-              <header className="border-b border-neutral-300 pb-2">
-                <div className="text-base font-semibold">{tailoredResume.name}</div>
-                <div className="text-neutral-600 fig">
-                  {tailoredResume.email} · {tailoredResume.phone}
-                </div>
-              </header>
-              <p className="text-neutral-800">{tailoredResume.summary}</p>
-              <div>
-                <div className="font-semibold border-b border-neutral-200 pb-0.5 mb-2">
-                  Experience
-                </div>
-                {tailoredResume.experience.map((exp, idx) => (
-                  <div key={idx} className="mb-3">
-                    <div className="flex justify-between font-medium">
-                      <span>
-                        {exp.title} — {exp.company}
-                      </span>
-                      <span className="fig text-neutral-600">
-                        {exp.startDate} – {exp.endDate}
-                      </span>
-                    </div>
-                    <ul className="list-disc pl-4 mt-1 space-y-0.5 text-neutral-800">
-                      {exp.bullets.map((b, bi) => (
-                        <li key={bi}>{b}</li>
-                      ))}
-                    </ul>
-                  </div>
-                ))}
-              </div>
-              <div>
-                <div className="font-semibold border-b border-neutral-200 pb-0.5 mb-1">
-                  Skills
-                </div>
-                <div className="text-neutral-800">{tailoredResume.skills.join(' · ')}</div>
-              </div>
-            </article>
-          )}
-        </section>
-
-        {/* Right Pane: Custom Screening Questions + Approve & Auto-Fill */}
-        <section className="stock-card p-5 lg:col-span-3 space-y-4">
-          <h2 className="text-sm font-semibold text-[var(--color-ink)]">
-            Screening questions
-          </h2>
-
-          <div className="space-y-4">
-            {answers.map((item, idx) => (
-              <div key={item.id} className="space-y-1.5">
-                <label
-                  htmlFor={`sq-${item.id}`}
-                  className="block text-xs font-medium text-[var(--color-ink-2)]"
-                >
-                  {item.question}
-                  {item.required && <span className="text-[var(--color-paid)]"> *</span>}
-                </label>
-                <textarea
-                  id={`sq-${item.id}`}
-                  rows={3}
-                  value={item.answer}
-                  onChange={(e) => {
-                    const next = [...answers];
-                    next[idx] = { ...item, answer: e.target.value };
-                    setAnswers(next);
-                  }}
-                  className="field-input text-xs resize-y"
-                />
-              </div>
             ))}
           </div>
 
-          <div className="pt-3 border-t border-[var(--color-rule)] space-y-2">
-            <button
-              type="button"
-              disabled={approveMutation.isPending}
-              onClick={() => {
-                if (isFreeExhausted) {
-                  triggerQuotaExceeded();
-                  return;
-                }
-                approveMutation.mutate();
-              }}
-              className="btn-ink w-full"
-            >
-              <Check className="h-4 w-4" strokeWidth={1.75} />
-              <span>
-                {approveMutation.isPending ? 'Approving...' : 'Approve & Auto-Fill'}
-              </span>
-            </button>
-            <p className="text-[11px] text-[var(--color-muted)]">
-              Marks status as APPROVED and stages payload for the Chrome extension. Submission stops before CAPTCHA.
-            </p>
-          </div>
-        </section>
+          {tab === 'job' && (
+            <section id="panel-job" role="tabpanel" aria-labelledby="tab-job" className="jd-panel">
+              <p className="jd-legend">
+                <mark className="jd-have">On your resume</mark>
+                <mark className="jd-miss">Missing from your resume</mark>
+              </p>
+              <p className="jd-text">{marked}</p>
+            </section>
+          )}
+
+          {tab === 'resume' && (
+            <section id="panel-resume" role="tabpanel" aria-labelledby="tab-resume" className="jd-panel">
+              <div className="jd-seg" role="group" aria-label="Resume view">
+                <button type="button" aria-pressed={resumeView === 'changes'} onClick={() => setResumeView('changes')}>What changed</button>
+                <button type="button" aria-pressed={resumeView === 'preview'} onClick={() => setResumeView('preview')}>Resume preview</button>
+                <span className="jd-seg-note">One page, ATS-safe PDF</span>
+              </div>
+
+              {resumeView === 'changes' ? (
+                <div className="jd-diff">
+                  <div className="jd-diff-block">
+                    <h3>Summary</h3>
+                    {originalResume.summary !== tailoredResume.summary && <p className="jd-old">{originalResume.summary}</p>}
+                    <p className="jd-new">{tailoredResume.summary}</p>
+                  </div>
+                  {tailoredResume.experience.map((exp, idx) => {
+                    const origExp = originalResume.experience[idx];
+                    return (
+                      <div key={idx} className="jd-diff-block">
+                        <h3>{exp.title}, {exp.company}</h3>
+                        <ul>
+                          {exp.bullets.map((bullet, bIdx) => {
+                            const orig = origExp?.bullets[bIdx];
+                            const changed = Boolean(orig && orig !== bullet);
+                            return (
+                              <li key={bIdx} data-changed={changed ? 'true' : undefined}>
+                                {changed && <span className="jd-old">{orig}</span>}
+                                <span className={changed ? 'jd-new' : undefined}>{bullet}</span>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <article className="jd-paper" aria-label="Tailored resume preview">
+                  <header>
+                    <h3>{tailoredResume.name}</h3>
+                    <p>{tailoredResume.email}, {tailoredResume.phone}</p>
+                  </header>
+                  <p>{tailoredResume.summary}</p>
+                  <h4>Experience</h4>
+                  {tailoredResume.experience.map((exp, idx) => (
+                    <div key={idx} className="jd-paper-role">
+                      <div><b>{exp.title}, {exp.company}</b><span>{exp.startDate} to {exp.endDate}</span></div>
+                      <ul>{exp.bullets.map((b, bi) => <li key={bi}>{b}</li>)}</ul>
+                    </div>
+                  ))}
+                  <h4>Skills</h4>
+                  <p>{tailoredResume.skills.join(', ')}</p>
+                </article>
+              )}
+            </section>
+          )}
+
+          {tab === 'questions' && (
+            <section id="panel-questions" role="tabpanel" aria-labelledby="tab-questions" className="jd-panel">
+              <p className="jd-hint">These answers go into the form when the extension fills it. Edit any of them for this job.</p>
+              <div className="jd-questions">
+                {answers.map((item, idx) => (
+                  <div key={item.id}>
+                    <label htmlFor={`sq-${item.id}`}>
+                      {item.question}
+                      {item.required && <span className="jd-req"> (required)</span>}
+                    </label>
+                    <textarea
+                      id={`sq-${item.id}`}
+                      rows={3}
+                      value={item.answer}
+                      onChange={(e) => {
+                        const next = [...answers];
+                        next[idx] = { ...item, answer: e.target.value };
+                        setAnswers(next);
+                      }}
+                      className="field-input"
+                    />
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
+
+        <aside className="jd-side" aria-label="How you match">
+          <section className="jd-card">
+            <h2>Keyword match</h2>
+            <div className="jd-ratio">
+              <b>{keywords.matched.length}</b>
+              <span>of {totalKw} skills this job names are on your tailored resume</span>
+            </div>
+            <span className="tk-meter jd-ratio-meter" aria-hidden="true">
+              <i style={{ transform: `scaleX(${totalKw ? keywords.matched.length / totalKw : 0})` }} />
+            </span>
+            <ul className="jd-kw">
+              {keywords.matched.map((k) => (
+                <li key={k} data-have="true"><Check size={14} strokeWidth={2.5} aria-hidden="true" />{k}<span className="sr-only">, on your resume</span></li>
+              ))}
+              {keywords.missing.map((k) => (
+                <li key={k}><Minus size={14} strokeWidth={2.5} aria-hidden="true" />{k}<span className="sr-only">, missing</span></li>
+              ))}
+              {totalKw === 0 && <li className="jd-none">This description names none of the skills we look for.</li>}
+            </ul>
+          </section>
+
+          <section className="jd-card">
+            <h2>Next step</h2>
+            {canApprove ? (
+              <p>Check the tailored resume and the answers. Approve, and the extension fills the form on the job post.</p>
+            ) : app.status === 'APPROVED' ? (
+              <p>Approved. Open the job post and use Auto-fill, or auto-apply will send it within your daily limit.</p>
+            ) : app.status === 'APPLIED' ? (
+              <p>Applied. Watch your email for a reply from {name}.</p>
+            ) : needsYou ? (
+              <p>Auto-apply could not finish this one. Open the job post, finish the form, then mark it applied in the tracker.</p>
+            ) : (
+              <p>You marked this job as not interested.</p>
+            )}
+            <dl className="jd-facts">
+              <div><dt>Status</dt><dd>{STATUS_LABEL[app.status] ?? app.status}</dd></div>
+              <div><dt>Matched on</dt><dd>{new Date(app.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</dd></div>
+              <div><dt>Resume</dt><dd>{app.resumePdfPath ? 'Tailored PDF ready' : 'Tailored for this role'}</dd></div>
+            </dl>
+          </section>
+        </aside>
       </div>
     </div>
   );

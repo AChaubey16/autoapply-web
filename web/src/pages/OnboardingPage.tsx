@@ -229,7 +229,7 @@ export function OnboardingPage() {
   return (
     <div className="onboarding container-page py-10 max-w-4xl">
       <div className="mb-8">
-        <h1 className="text-3xl font-semibold text-[var(--color-ink)]">Build your job match profile</h1>
+        <h1 className="app-title">Build your job match profile</h1>
         <p className="mt-1.5 text-sm text-[var(--color-muted)]">
           Add your experience, skills and job preferences. We use these details to find roles that fit you.
         </p>
@@ -291,7 +291,7 @@ export function OnboardingPage() {
               Drop PDF or DOCX here, or click to browse
             </span>
             <span className="mt-1 text-xs text-[var(--color-muted)]">
-              Max 10 MB · We’ll organise your experience, projects and skills for you to review
+              Max 10 MB. We’ll organise your experience, projects and skills for you to review
             </span>
             <input
               type="file"
@@ -312,7 +312,7 @@ export function OnboardingPage() {
 
           <div className="mt-6 flex flex-wrap justify-end gap-3">
             {resume.experience.length > 0 && (
-              <button type="button" onClick={() => setStep(2)} className="btn-card">
+              <button type="button" onClick={() => setStep(2)} className="btn-line">
                 Keep my current resume
               </button>
             )}
@@ -326,7 +326,7 @@ export function OnboardingPage() {
                     true
                   )
                 }
-                className="btn-card"
+                className="btn-line"
               >
                 Try with a sample resume
               </button>
@@ -482,7 +482,7 @@ export function OnboardingPage() {
                             };
                             setResume({ ...resume, experience: nextExp });
                           }}
-                          className="btn-card px-2.5 min-h-9"
+                          className="btn-line px-2.5 min-h-9"
                         >
                           <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
                         </button>
@@ -530,7 +530,7 @@ export function OnboardingPage() {
                     setResume({ ...resume, skills: [...resume.skills, trimmed] });
                     setSkillInput('');
                   }}
-                  className="btn-card"
+                  className="btn-line"
                 >
                   <Plus className="h-4 w-4" strokeWidth={1.5} />
                 </button>
@@ -552,7 +552,7 @@ export function OnboardingPage() {
                   <div key={i} className="p-2.5 rounded-[6px] border border-[var(--color-rule)]">
                     <div className="font-medium text-[var(--color-ink)]">{ed.institution}</div>
                     <div className="text-[var(--color-muted)]">
-                      {ed.degree} · <span className="fig">{ed.graduationYear}</span>
+                      {ed.degree}, <span className="fig">{ed.graduationYear}</span>
                     </div>
                   </div>
                 ))}
@@ -561,7 +561,7 @@ export function OnboardingPage() {
           </div>
 
           <div className="flex justify-between">
-            <button type="button" onClick={() => setStep(1)} className="btn-card">
+            <button type="button" onClick={() => setStep(1)} className="btn-line">
               Back
             </button>
             <button
@@ -651,7 +651,7 @@ export function OnboardingPage() {
           </label>
 
           <div className="flex justify-between pt-2">
-            <button type="button" onClick={() => setStep(2)} className="btn-card">
+            <button type="button" onClick={() => setStep(2)} className="btn-line">
               Back
             </button>
             <button type="submit" disabled={prefsMutation.isPending} className="btn-ink">
@@ -804,7 +804,7 @@ export function OnboardingPage() {
           </div>
 
           <div className="flex justify-between pt-2">
-            <button type="button" onClick={() => setStep(3)} className="btn-card">
+            <button type="button" onClick={() => setStep(3)} className="btn-line">
               Back
             </button>
             <button type="submit" disabled={vaultMutation.isPending} className="btn-ink">

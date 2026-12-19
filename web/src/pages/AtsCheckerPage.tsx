@@ -82,7 +82,7 @@ export function AtsCheckerPage() {
       <section className="desk-surface border-b border-[var(--color-rule)] py-10">
         <div className="container-page flex flex-col md:flex-row md:items-end justify-between gap-6">
           <div className="max-w-2xl">
-            <h1 className="text-3xl font-semibold text-[var(--color-ink)]">
+            <h1 className="app-title">
               ATS keyword gap checker
             </h1>
             <p className="mt-2 text-base text-[var(--color-ink-2)]">
@@ -97,7 +97,7 @@ export function AtsCheckerPage() {
                   onClick={() => setJdText(job.description ?? '')}
                   className="px-2.5 py-1 rounded-[6px] border border-[var(--color-rule-2)] bg-[var(--color-cotton)] hover:border-[var(--color-ink)] cursor-pointer"
                 >
-                  {job.companySlug} · {job.title.split(',')[0]}
+                  {job.companySlug}: {job.title.split(',')[0]}
                 </button>
               ))}
             </div>

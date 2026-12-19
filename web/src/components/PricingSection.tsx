@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { Check } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useSubscriptionStatus } from '@/lib/useSubscriptionStatus';
 import type { PlanType } from '@shared/types/api';
@@ -30,92 +29,68 @@ export function PricingSection() {
   const currentPlan = status?.planType ?? 'FREE';
 
   return (
-    <div className="space-y-6">
+    <div className="plans-wrap">
       {notice && (
-        <div
-          role="status"
-          className="p-3 rounded-[6px] border border-[var(--color-success)]/40 bg-[var(--color-success)]/10 text-xs text-[var(--color-success)] flex items-center justify-between"
-        >
+        <div role="status" className="plans-notice">
           <span>{notice}</span>
-          <span className="coral-stamp">ACTIVE</span>
+          <span className="coral-stamp">Active</span>
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
+      <div className="plans">
         {/* Free Starter */}
-        <article className="stock-card p-6 flex flex-col justify-between">
+        <article className="plan">
           <div>
-            <div className="flex items-center justify-between">
-              <h3 className="text-lg font-semibold text-[var(--color-ink)]">Free Starter</h3>
+            <div className="plan-head">
+              <h3>Free Starter</h3>
               {currentPlan === 'FREE' && (
-                <span className="fig text-xs text-[var(--color-muted)]">Current</span>
+                <span className="plan-note">Current</span>
               )}
             </div>
-            <div className="mt-4 flex items-baseline gap-2">
-              <span className="fig text-3xl font-semibold text-[var(--color-ink)]">₹0</span>
-              <span className="text-sm text-[var(--color-muted)]">/ forever</span>
+            <div className="plan-price">
+              <span className="plan-figure">₹0</span>
+              <span className="plan-per">/ forever</span>
             </div>
-            <p className="mt-2 text-sm text-[var(--color-ink-2)]">
+            <p className="plan-line">
               Verify resume tailoring quality on a real application before paying.
             </p>
 
-            <ul className="mt-6 space-y-2.5 text-sm text-[var(--color-ink-2)]">
-              <li className="flex items-start gap-2">
-                <Check className="h-4 w-4 text-[var(--color-ink)] shrink-0 mt-0.5" strokeWidth={1.75} />
-                <span>1 full tailored resume + auto-apply submission per month</span>
-              </li>
-              <li className="flex items-start gap-2">
-                <Check className="h-4 w-4 text-[var(--color-ink)] shrink-0 mt-0.5" strokeWidth={1.75} />
-                <span>Unlimited browsing of direct company career boards</span>
-              </li>
-              <li className="flex items-start gap-2">
-                <Check className="h-4 w-4 text-[var(--color-ink)] shrink-0 mt-0.5" strokeWidth={1.75} />
-                <span>Free ATS keyword match score preview</span>
-              </li>
+            <ul className="plan-list">
+              <li>1 full tailored resume + auto-apply submission per month</li>
+              <li>Unlimited browsing of direct company career boards</li>
+              <li>Free ATS keyword match score preview</li>
             </ul>
           </div>
 
           <button
             type="button"
             onClick={() => navigate('/auth?mode=signup')}
-            className="btn-card w-full mt-8"
+            className="btn-line plan-action"
           >
             Try 1 Free Application
           </button>
         </article>
 
         {/* Pro Yearly */}
-        <article className="stock-card p-6 flex flex-col justify-between">
+        <article className="plan">
           <div>
-            <div className="flex items-center justify-between">
-              <h3 className="text-lg font-semibold text-[var(--color-ink)]">Pro Yearly</h3>
-              <span className="fig text-xs text-[var(--color-muted)]">₹167/month</span>
+            <div className="plan-head">
+              <h3>Pro Yearly</h3>
+              <span className="plan-note">₹167/month</span>
             </div>
-            <div className="mt-4 flex items-baseline gap-2">
-              <span className="fig text-3xl font-semibold text-[var(--color-ink)]">₹2,000</span>
-              <span className="text-sm text-[var(--color-muted)]">/ year</span>
+            <div className="plan-price">
+              <span className="plan-figure">₹2,000</span>
+              <span className="plan-per">/ year</span>
             </div>
-            <p className="mt-2 text-sm text-[var(--color-ink-2)]">
+            <p className="plan-line">
               Full daily pipeline for active job searches across all supported ATS portals.
             </p>
 
-            <ul className="mt-6 space-y-2.5 text-sm text-[var(--color-ink-2)]">
-              <li className="flex items-start gap-2">
-                <Check className="h-4 w-4 text-[var(--color-ink)] shrink-0 mt-0.5" strokeWidth={1.75} />
-                <span>Unlimited tailored resumes &amp; submissions (25/day anti-spam cap)</span>
-              </li>
-              <li className="flex items-start gap-2">
-                <Check className="h-4 w-4 text-[var(--color-ink)] shrink-0 mt-0.5" strokeWidth={1.75} />
-                <span>Chrome Extension auto-fill for Greenhouse, Lever, Ashby &amp; Workday</span>
-              </li>
-              <li className="flex items-start gap-2">
-                <Check className="h-4 w-4 text-[var(--color-ink)] shrink-0 mt-0.5" strokeWidth={1.75} />
-                <span>Custom screening question answers &amp; one-time EEO vault</span>
-              </li>
-              <li className="flex items-start gap-2">
-                <Check className="h-4 w-4 text-[var(--color-ink)] shrink-0 mt-0.5" strokeWidth={1.75} />
-                <span>Priority matching alerts for newly scraped roles</span>
-              </li>
+            <ul className="plan-list">
+              <li>Unlimited tailored resumes &amp; submissions (25/day anti-spam cap)</li>
+              <li>Chrome Extension auto-fill for Greenhouse, Lever, Ashby &amp; Workday</li>
+              <li>Custom screening question answers &amp; one-time EEO vault</li>
+              <li>Priority matching alerts for newly scraped roles</li>
             </ul>
           </div>
 
@@ -123,44 +98,35 @@ export function PricingSection() {
             type="button"
             disabled={checkoutMutation.isPending || currentPlan === 'YEARLY' || currentPlan === 'LIFETIME'}
             onClick={() => checkoutMutation.mutate('YEARLY')}
-            className="btn-card w-full mt-8"
+            className="btn-line plan-action"
           >
             {currentPlan === 'YEARLY'
               ? 'Active Plan'
               : checkoutMutation.isPending
-                ? 'Starting checkout...'
+                ? 'Starting checkout…'
                 : 'Upgrade to Pro Yearly'}
           </button>
         </article>
 
         {/* Founder Lifetime */}
-        <article className="stock-card p-6 flex flex-col justify-between border-2 border-[var(--color-ink)]">
+        <article className="plan plan-lead">
           <div>
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-lg font-semibold text-[var(--color-ink)]">Founder Lifetime</h3>
+            <div className="plan-head">
+              <h3>Founder Lifetime</h3>
               <span className="coral-stamp">Best Value</span>
             </div>
-            <div className="mt-4 flex items-baseline gap-2">
-              <span className="fig text-3xl font-semibold text-[var(--color-ink)]">₹5,000</span>
-              <span className="text-sm text-[var(--color-muted)]">one-time</span>
+            <div className="plan-price">
+              <span className="plan-figure">₹5,000</span>
+              <span className="plan-per">one-time</span>
             </div>
-            <p className="mt-2 text-sm text-[var(--color-ink-2)]">
+            <p className="plan-line">
               Pay once, use forever. Zero recurring renewals across future job searches.
             </p>
 
-            <ul className="mt-6 space-y-2.5 text-sm text-[var(--color-ink-2)]">
-              <li className="flex items-start gap-2">
-                <Check className="h-4 w-4 text-[var(--color-paid)] shrink-0 mt-0.5" strokeWidth={2} />
-                <span>Everything in Pro Yearly for life</span>
-              </li>
-              <li className="flex items-start gap-2">
-                <Check className="h-4 w-4 text-[var(--color-paid)] shrink-0 mt-0.5" strokeWidth={2} />
-                <span>Zero annual subscription renewals</span>
-              </li>
-              <li className="flex items-start gap-2">
-                <Check className="h-4 w-4 text-[var(--color-paid)] shrink-0 mt-0.5" strokeWidth={2} />
-                <span>Early access to new ATS portal integrations</span>
-              </li>
+            <ul className="plan-list">
+              <li>Everything in Pro Yearly for life</li>
+              <li>Zero annual subscription renewals</li>
+              <li>Early access to new ATS portal integrations</li>
             </ul>
           </div>
 
@@ -168,12 +134,12 @@ export function PricingSection() {
             type="button"
             disabled={checkoutMutation.isPending || currentPlan === 'LIFETIME'}
             onClick={() => checkoutMutation.mutate('LIFETIME')}
-            className="btn-ink w-full mt-8"
+            className="btn-ink plan-action"
           >
             {currentPlan === 'LIFETIME'
               ? 'Lifetime Active'
               : checkoutMutation.isPending
-                ? 'Starting checkout...'
+                ? 'Starting checkout…'
                 : 'Get Founder Lifetime'}
           </button>
         </article>
