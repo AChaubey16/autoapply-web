@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useSubscriptionStatus } from '@/lib/useSubscriptionStatus';
 import { PricingSection } from '@/components/PricingSection';
 
@@ -10,23 +10,40 @@ function formatRenewalDate(iso: string | null): string {
 }
 
 export function BillingSettingsPage() {
-  const { data: status, isLoading } = useSubscriptionStatus();
+  const { data: status, isLoading, isError, refetch } = useSubscriptionStatus();
+  // Razorpay sends the user back here; the plan turns on when its webhook arrives.
+  const [params] = useSearchParams();
+  const justPaid = params.get('paid') === '1' && status?.planType === 'FREE';
 
   return (
     <div className="container-page py-10 space-y-8">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold text-[var(--color-ink)]">
+          <h1 className="app-title">
             Billing &amp; monthly quota
           </h1>
           <p className="text-sm text-[var(--color-muted)]">
             Manage your AutoApply plan, monthly application allowance, and renewals.
           </p>
         </div>
-        <Link to="/dashboard" className="btn-card min-h-9 px-3 text-xs">
+        <Link to="/dashboard" className="btn-line min-h-9 px-3 text-xs">
           Back to dashboard
         </Link>
       </div>
+
+      {justPaid && (
+        <div role="status" className="plans-notice flex items-center justify-between gap-4">
+          <span>Payment received. Your plan turns on as soon as Razorpay confirms it, usually within a minute.</span>
+          <button type="button" className="btn-line" onClick={() => void refetch()}>Check again</button>
+        </div>
+      )}
+
+      {isError && (
+        <div role="alert" className="flow-error flex items-center justify-between gap-4">
+          <span>We could not load your plan. What you see below may be out of date.</span>
+          <button type="button" className="btn-line" onClick={() => void refetch()}>Try again</button>
+        </div>
+      )}
 
       <div className="stock-card p-6 grid grid-cols-1 sm:grid-cols-3 gap-6">
         <div>
@@ -58,7 +75,7 @@ export function BillingSettingsPage() {
               ? 'Lifetime Member'
               : status?.planType === 'YEARLY'
                 ? `Renews ${formatRenewalDate(status.renewsAt)}`
-                : 'Active · ₹0/mo'}
+                : 'Active, ₹0/mo'}
           </div>
         </div>
       </div>

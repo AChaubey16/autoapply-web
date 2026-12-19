@@ -134,7 +134,7 @@ export function AutoApplyPanel({ onShowNeedsYou }: { onShowNeedsYou: () => void 
               <span className="autoapply-dot" aria-hidden="true" />
               <span className="autoapply-log-what">
                 <b>{OUTCOME_LABEL[a.outcome]}</b>
-                {a.reason ? ` · ${a.reason}` : ''}
+                {a.reason ? `: ${a.reason}` : ''}
               </span>
               <time dateTime={a.createdAt}>{timeAgo(a.createdAt)}</time>
             </li>

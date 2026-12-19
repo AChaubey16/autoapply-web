@@ -60,41 +60,35 @@ const PRICING_FAQ = [
 
 export function PricingPage() {
   return (
-    <div className="container-page py-12 space-y-12">
-      <div className="max-w-2xl">
-        <h1 className="text-3xl sm:text-4xl font-semibold text-[var(--color-ink)]">
-          Pricing built for focused job searches
-        </h1>
-        <p className="mt-2 text-base text-[var(--color-ink-2)]">
-          Try 1 full tailored resume and auto-fill submission free each month, or unlock unlimited daily tailoring.
+    <div className="container-page app-page">
+      <div className="app-head">
+        <h1>Pricing built for focused job searches</h1>
+        <p>
+          Try 1 full tailored resume and auto-fill submission free each month, or go unlimited with daily tailoring.
         </p>
       </div>
 
       <PricingSection />
 
-      <section className="stock-card overflow-hidden">
-        <div className="px-6 py-4 border-b border-[var(--color-rule)] bg-[var(--color-paper)]">
-          <h2 className="text-base font-semibold text-[var(--color-ink)]">
-            Plan comparison
-          </h2>
-        </div>
+      <section aria-labelledby="compare-title">
+        <h2 id="compare-title" className="app-section-title">Plan comparison</h2>
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-sm">
+          <table className="sheet-table">
             <thead>
-              <tr className="border-b border-[var(--color-rule)] text-xs text-[var(--color-muted)]">
-                <th className="py-3 px-6">Capability</th>
-                <th className="py-3 px-6">Free Starter</th>
-                <th className="py-3 px-6">Pro Yearly</th>
-                <th className="py-3 px-6">Founder Lifetime</th>
+              <tr>
+                <th scope="col">Capability</th>
+                <th scope="col">Free Starter</th>
+                <th scope="col">Pro Yearly</th>
+                <th scope="col">Founder Lifetime</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[var(--color-rule)] text-xs sm:text-sm">
+            <tbody>
               {COMPARISON_ROWS.map((row) => (
                 <tr key={row.feature}>
-                  <td className="py-3 px-6 font-medium text-[var(--color-ink)]">{row.feature}</td>
-                  <td className="py-3 px-6 fig text-[var(--color-ink-2)]">{row.free}</td>
-                  <td className="py-3 px-6 fig text-[var(--color-ink-2)]">{row.yearly}</td>
-                  <td className="py-3 px-6 fig font-medium text-[var(--color-ink)]">{row.lifetime}</td>
+                  <th scope="row">{row.feature}</th>
+                  <td>{row.free}</td>
+                  <td>{row.yearly}</td>
+                  <td className="font-semibold text-[var(--color-ink)]">{row.lifetime}</td>
                 </tr>
               ))}
             </tbody>
@@ -102,16 +96,16 @@ export function PricingPage() {
         </div>
       </section>
 
-      <section className="stock-card p-6 divide-y divide-[var(--color-rule)]">
-        <h2 className="text-base font-semibold text-[var(--color-ink)] pb-4">
-          Common questions
-        </h2>
-        {PRICING_FAQ.map((item) => (
-          <div key={item.q} className="py-4 first:pt-4 last:pb-0">
-            <h3 className="text-sm font-medium text-[var(--color-ink)]">{item.q}</h3>
-            <p className="mt-1 text-sm text-[var(--color-ink-2)]">{item.a}</p>
-          </div>
-        ))}
+      <section aria-labelledby="pricing-faq-title">
+        <h2 id="pricing-faq-title" className="app-section-title">Common questions</h2>
+        <div className="qa-list">
+          {PRICING_FAQ.map((item) => (
+            <div key={item.q}>
+              <h3>{item.q}</h3>
+              <p>{item.a}</p>
+            </div>
+          ))}
+        </div>
       </section>
     </div>
   );

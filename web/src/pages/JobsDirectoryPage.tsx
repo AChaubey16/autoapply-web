@@ -47,7 +47,7 @@ export function JobsDirectoryPage() {
   const [page, setPage] = useState(0);
   const [expandedJobId, setExpandedJobId] = useState<string | null>(null);
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: queryKeys.jobs({
       q: queryText || undefined,
       remote: remoteOnly,
@@ -94,7 +94,7 @@ export function JobsDirectoryPage() {
       <section className="desk-surface border-b border-[var(--color-rule)] py-10">
         <div className="container-page">
           <div className="max-w-3xl">
-            <h1 className="text-3xl sm:text-4xl font-semibold leading-tight text-[var(--color-ink)]">
+            <h1 className="app-title">
               {companySlug
                 ? `Roles at ${companySlug}`
                 : 'Find your next role across India'}
@@ -122,7 +122,7 @@ export function JobsDirectoryPage() {
             <button type="submit" className="btn-ink">
               Search
             </button>
-            <Link to="/tools/ats-checker" className="btn-card">
+            <Link to="/tools/ats-checker" className="btn-line">
               ATS Checker
             </Link>
           </form>
@@ -238,7 +238,12 @@ export function JobsDirectoryPage() {
 
         <div className="stock-card overflow-hidden">
           {isLoading ? (
-            <div className="p-8 text-sm text-[var(--color-muted)]">Loading indexed roles...</div>
+            <div className="p-8 text-sm text-[var(--color-muted)]">Loading indexed roles…</div>
+          ) : isError ? (
+            <div role="alert" className="p-8 text-sm text-[var(--color-ink-2)] space-y-3">
+              <p>We could not load jobs right now.</p>
+              <button type="button" className="btn-line" onClick={() => void refetch()}>Try again</button>
+            </div>
           ) : jobs.length === 0 ? (
             <div className="p-8 text-sm text-[var(--color-muted)]">
               No roles match your current filters. Clear search or switch ATS provider.
@@ -335,7 +340,7 @@ export function JobsDirectoryPage() {
                             <button
                               type="button"
                               onClick={() => handleTailorApply(job.id)}
-                              className="btn-ink min-h-8 px-3 text-xs"
+                              className="btn-line dash-btn"
                             >
                               Tailor Resume &amp; Apply
                             </button>
@@ -360,7 +365,7 @@ export function JobsDirectoryPage() {
                 type="button"
                 disabled={data.first}
                 onClick={() => setPage((p) => Math.max(0, p - 1))}
-                className="btn-card min-h-8 px-3 text-xs"
+                className="btn-line min-h-8 px-3 text-xs"
               >
                 Previous
               </button>
@@ -368,7 +373,7 @@ export function JobsDirectoryPage() {
                 type="button"
                 disabled={data.last}
                 onClick={() => setPage((p) => p + 1)}
-                className="btn-card min-h-8 px-3 text-xs"
+                className="btn-line min-h-8 px-3 text-xs"
               >
                 Next
               </button>

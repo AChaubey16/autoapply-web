@@ -1,0 +1,55 @@
+[
+ {
+  "mode": "redesign",
+  "depth": "full",
+  "scope": "site",
+  "shape": "Index (/), app screen (signed-in)",
+  "theme": "sport",
+  "axes": "light/display-condensed/chromatic-volt",
+  "hero": "Index",
+  "nav": "slab",
+  "footer": "mast",
+  "imagery": "the product",
+  "photos": [],
+  "entry": "sign up",
+  "fingerprint": "sport-index-slab-mast-matchsheet",
+  "sections": [
+   "hero match sheet",
+   "figures",
+   "stages",
+   "ruled rows",
+   "results tables",
+   "ink band",
+   "index",
+   "plans",
+   "faq rows"
+  ],
+  "signature": "the match sheet: roles ranked by score against your resume, top row on volt",
+  "waived": [],
+  "prompt": "job seekers in India: matched roles scored against your resume, tailored resumes, auto-apply",
+  "date": "2026-12-19"
+ },
+ {
+  "mode": "redesign",
+  "depth": "full",
+  "scope": "app",
+  "shape": "app screen",
+  "theme": "coral",
+  "hero": "none",
+  "nav": "top bar with compact scrolling row",
+  "footer": "hidden when signed in",
+  "imagery": "the product",
+  "photos": [],
+  "entry": "sign in",
+  "sections": [
+   "auth",
+   "onboarding autofill",
+   "match ledger",
+   "profile"
+  ],
+  "signature": "match ledger: score against your resume beside the skills each role asks for",
+  "waived": [],
+  "prompt": "signed-in flow: social sign-in, resume autofill onboarding, match-score dashboard",
+  "date": "2026-12-02"
+ }
+]

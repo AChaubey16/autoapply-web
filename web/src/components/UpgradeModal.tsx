@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { X, Check } from 'lucide-react';
 import { api } from '@/lib/api';
@@ -11,6 +12,7 @@ interface UpgradeModalProps {
 
 export function UpgradeModal({ open, onClose }: UpgradeModalProps) {
   const { invalidate } = useSubscriptionStatus();
+  const [checkoutError, setCheckoutError] = useState<string | null>(null);
 
   const checkoutMutation = useMutation({
     mutationFn: (plan: Exclude<PlanType, 'FREE'>) => api.createCheckout(plan),
@@ -22,6 +24,8 @@ export function UpgradeModal({ open, onClose }: UpgradeModalProps) {
       }
       onClose();
     },
+    onMutate: () => setCheckoutError(null),
+    onError: () => setCheckoutError('Checkout did not start, and you have not been charged. Try again in a minute.'),
   });
 
   if (!open) return null;
@@ -54,6 +58,8 @@ export function UpgradeModal({ open, onClose }: UpgradeModalProps) {
           Upgrade to keep generating JD-tailored single-page PDFs and auto-filling Greenhouse, Lever, Ashby, and Workday forms.
         </p>
 
+        {checkoutError && <p role="alert" className="flow-error mt-4">{checkoutError}</p>}
+
         <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="p-5 rounded-[8px] border border-[var(--color-rule-2)] bg-[var(--color-paper)] flex flex-col justify-between">
             <div>
@@ -83,7 +89,7 @@ export function UpgradeModal({ open, onClose }: UpgradeModalProps) {
               type="button"
               disabled={checkoutMutation.isPending}
               onClick={() => checkoutMutation.mutate('YEARLY')}
-              className="btn-card w-full mt-5"
+              className="btn-line w-full mt-5"
             >
               {checkoutMutation.isPending ? 'Processing...' : 'Choose Yearly (₹2,000)'}
             </button>
