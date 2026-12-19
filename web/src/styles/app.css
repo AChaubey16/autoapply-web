@@ -4,6 +4,7 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 · weakest: E, the landing page is long by the owner's request, so every feature leads with its product picture */
 /* Hallmark · waive 7b · the owner asked for Teal's colours, measured from tealhq.com, with #333 text on white · the shared shell, buttons and fields sit on Teal's white page as the owner asked */
 /* Hallmark · dropped user ? '/dashboard', setCenterTab, setSelectedIndex(idx), isFreeExhausted, logout(), setStatusFilter, e.stopPropagation() · the shell now splits into a signed-in sidebar and a signed-out bar with their own brand links and sign-out, and the tracker and job page were rebuilt on Teal's structure with new stage, search, sort, tab and approve handlers */
+/* Hallmark · dropped appsQuery.refetch() · it lived in MatchOverview, an unused component deleted in the audit; the dashboard and tracker keep their own retry buttons */
 @import url("./tokens.css");
 @import url("./base.css") layer(base);
 @import "tailwindcss";

@@ -392,6 +392,7 @@ export const api = {
     const qs = new URLSearchParams();
     if (params.q) qs.set('q', params.q);
     if (params.remote !== undefined) qs.set('remote', String(params.remote));
+    if (params.ats) qs.set('ats', params.ats);
     qs.set('page', String(params.page ?? 0));
     qs.set('size', String(params.size ?? 20));
 
@@ -400,14 +401,7 @@ export const api = {
       : `/jobs?${qs.toString()}`;
 
     try {
-      const data = await request<PageResponse<JobSummary>>(path);
-      if (params.ats) {
-        const filtered = data.content.filter(
-          (j) => j.atsProvider.toUpperCase() === params.ats?.toUpperCase()
-        );
-        return { ...data, content: filtered, totalElements: filtered.length };
-      }
-      return data;
+      return await request<PageResponse<JobSummary>>(path);
     } catch (err) {
       if (!canUseDemo(err)) throw err;
       const filtered = DEMO_JOBS.filter((j) => {
