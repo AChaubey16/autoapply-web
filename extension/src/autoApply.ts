@@ -11,7 +11,9 @@ import type {
  * and reports what happened. Anything uncertain is left for the user.
  */
 
-export const API_BASE_URL = 'http://localhost:8080/api/v1';
+declare const __API_BASE_URL__: string;
+/** Set at build time from AUTOAPPLY_API_URL (scripts/build.mjs); localhost by default. */
+export const API_BASE_URL = __API_BASE_URL__;
 export const RUN_KEY = 'autoapply_run';
 const TOKEN_KEY = 'autoapply_jwt';
 

@@ -50,7 +50,7 @@ const PRICING_FAQ = [
   },
   {
     q: 'How does Founder Lifetime work?',
-    a: 'You pay ₹5,000 once via Razorpay or Dodo and keep full Pro access across every future job search with zero recurring charges.',
+    a: 'You pay ₹5,000 once via Razorpay and keep full Pro access across every future job search with zero recurring charges.',
   },
   {
     q: 'Can I upgrade straight from the Chrome Extension or dashboard?',

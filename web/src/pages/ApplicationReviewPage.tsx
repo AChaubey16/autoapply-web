@@ -61,7 +61,6 @@ export function ApplicationReviewPage() {
       void queryClient.invalidateQueries({ queryKey: ['applications'] });
       void queryClient.invalidateQueries({ queryKey: queryKeys.applicationDetail(id) });
       setApproveNotice('Approved. Open the job post and press Auto-fill in the AutoApply extension, or let auto-apply send it.');
-      window.postMessage({ type: 'AUTOAPPLY_DISPATCH_AUTOFILL', applicationId: id, jobUrl: app?.jobUrl }, '*');
     },
   });
 
@@ -176,7 +175,7 @@ export function ApplicationReviewPage() {
             {canApprove ? (
               <button type="button" className="btn-ink" disabled={approveMutation.isPending} onClick={approve}>
                 <Check size={16} aria-hidden="true" />
-                {approveMutation.isPending ? 'Approving…' : 'Approve and auto-fill'}
+                {approveMutation.isPending ? 'Approving…' : 'Approve'}
               </button>
             ) : (
               <span className="tk-status" data-status={app.status}>{STATUS_LABEL[app.status] ?? app.status}</span>
