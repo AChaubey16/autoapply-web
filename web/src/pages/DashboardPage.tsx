@@ -6,17 +6,28 @@ import { api, triggerQuotaExceeded } from '@/lib/api';
 import { queryKeys } from '@/lib/queryKeys';
 import { useSubscriptionStatus } from '@/lib/useSubscriptionStatus';
 import { MatchOverview } from '@/components/MatchOverview';
+import { AutoApplyPanel } from '@/components/AutoApplyPanel';
 import type { ApplicationStatus } from '@shared/types/api';
 
 const STATUS_TABS: Array<{ label: string; value: string }> = [
   { label: 'All', value: 'ALL' },
   { label: 'Ready for review', value: 'READY_FOR_REVIEW' },
+  { label: 'Needs you', value: 'NEEDS_ATTENTION' },
   { label: 'Approved', value: 'APPROVED' },
   { label: 'Applied', value: 'APPLIED' },
   { label: 'Tailoring', value: 'TAILORING' },
 ];
 
-const DAILY_CAP = 15;
+const STATUS_LABEL: Partial<Record<ApplicationStatus, string>> = {
+  MATCHED: 'Matched',
+  TAILORING: 'Tailoring',
+  READY_FOR_REVIEW: 'Ready for review',
+  NEEDS_ATTENTION: 'Needs you',
+  APPROVED: 'Approved',
+  APPLIED: 'Applied',
+  REJECTED: 'Rejected',
+  FAILED: 'Failed',
+};
 
 export function DashboardPage() {
   const navigate = useNavigate();
@@ -24,13 +35,13 @@ export function DashboardPage() {
   const { data: subStatus } = useSubscriptionStatus();
 
   const [statusFilter, setStatusFilter] = useState('ALL');
-  const [executionMode, setExecutionMode] = useState<'copilot' | 'autopilot'>('copilot');
   const [selectedIndex, setSelectedIndex] = useState(0);
 
   const { data, isLoading } = useQuery({
     queryKey: queryKeys.applications({ status: statusFilter }),
     queryFn: () => api.listApplications({ status: statusFilter, size: 50 }),
   });
+  const { data: autoApply } = useQuery({ queryKey: queryKeys.autoApply, queryFn: api.getAutoApplySettings });
 
   const statusMutation = useMutation({
     mutationFn: ({
@@ -42,6 +53,7 @@ export function DashboardPage() {
     }) => api.updateApplicationStatus(id, status),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['applications'] });
+      void queryClient.invalidateQueries({ queryKey: ['auto-apply'] });
     },
   });
 
@@ -82,13 +94,21 @@ export function DashboardPage() {
     <div className="container-page py-8 space-y-6">
       <MatchOverview />
 
-      <div className="pipeline-head flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <AutoApplyPanel
+        onShowNeedsYou={() => {
+          setStatusFilter('NEEDS_ATTENTION');
+          setSelectedIndex(0);
+          document.getElementById('pipeline')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }}
+      />
+
+      <div id="pipeline" className="pipeline-head flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h2 className="pipeline-title">
             Application pipeline
           </h2>
           <p className="text-sm text-[var(--color-muted)]">
-            Review tailored resumes, inspect bullet diffs, and dispatch approved applications.
+            Every match, from tailoring to applied. Ones auto-apply could not finish are under Needs you.
           </p>
         </div>
 
@@ -130,31 +150,6 @@ export function DashboardPage() {
             </div>
           )}
 
-          <span className="text-xs text-[var(--color-muted)]">Mode</span>
-          <div className="groove-well p-1 inline-flex items-center gap-1" role="group" aria-label="Execution mode">
-            <button
-              type="button"
-              onClick={() => setExecutionMode('copilot')}
-              className={`px-3 py-1.5 rounded-[8px] text-xs font-medium cursor-pointer transition-colors ${
-                executionMode === 'copilot'
-                  ? 'bg-[var(--color-cotton)] text-[var(--color-ink)] shadow-[var(--shadow-card)]'
-                  : 'text-[var(--color-muted)]'
-              }`}
-            >
-              Co-Pilot
-            </button>
-            <button
-              type="button"
-              onClick={() => setExecutionMode('autopilot')}
-              className={`px-3 py-1.5 rounded-[8px] text-xs font-medium cursor-pointer transition-colors ${
-                executionMode === 'autopilot'
-                  ? 'bg-[var(--color-cotton)] text-[var(--color-ink)] shadow-[var(--shadow-card)]'
-                  : 'text-[var(--color-muted)]'
-              }`}
-            >
-              Autopilot
-            </button>
-          </div>
         </div>
       </div>
 
@@ -172,9 +167,9 @@ export function DashboardPage() {
           </div>
         </div>
         <div className="stock-card p-4">
-          <div className="text-xs text-[var(--color-muted)]">Submitted / Daily cap</div>
+          <div className="text-xs text-[var(--color-muted)]">Applied today / daily limit</div>
           <div className="fig mt-1 text-2xl font-medium text-[var(--color-ink)]">
-            {telemetry.appliedCount} / {DAILY_CAP}
+            {autoApply ? `${autoApply.appliedToday} / ${autoApply.dailyLimit}` : telemetry.appliedCount}
           </div>
         </div>
         <div className="stock-card p-4">
@@ -307,9 +302,12 @@ export function DashboardPage() {
                         </span>
                       </td>
                       <td className="py-3 px-4">
-                        <span className="fig text-xs text-[var(--color-ink-2)]">
-                          {app.status}
+                        <span className="text-xs font-medium text-[var(--color-ink-2)]">
+                          {STATUS_LABEL[app.status] ?? app.status}
                         </span>
+                        {app.status === 'NEEDS_ATTENTION' && app.errorMessage && (
+                          <div className="status-note">{app.errorMessage}</div>
+                        )}
                       </td>
                       <td className="py-3 px-4 text-right">
                         <div className="inline-flex items-center gap-1.5">
@@ -344,6 +342,19 @@ export function DashboardPage() {
                                 <X className="h-3.5 w-3.5" strokeWidth={1.75} />
                               </button>
                             </>
+                          )}
+                          {app.status === 'NEEDS_ATTENTION' && (
+                            <button
+                              type="button"
+                              title="I finished this application myself"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                statusMutation.mutate({ id: app.id, status: 'APPLIED' });
+                              }}
+                              className="btn-ink min-h-8 px-2.5 text-xs"
+                            >
+                              Mark applied
+                            </button>
                           )}
                           <a
                             href={app.jobUrl}

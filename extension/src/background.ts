@@ -1,12 +1,35 @@
-import type { AutofillPayload, SubscriptionStatus } from '@shared/types/api';
+import type { AutoApplySettings, AutofillPayload, SubscriptionStatus } from '@shared/types/api';
+import { API_BASE_URL, readRunState, requestStop, runAutoApply } from './autoApply';
 
-const API_BASE_URL = 'http://localhost:8080/api/v1';
+const ALARM = 'autoapply-hourly';
 
 type ExtensionRequest =
   | { type: 'SAVE_TOKEN'; token: string | null }
   | { type: 'GET_STATUS' }
   | { type: 'GET_BILLING_STATUS' }
-  | { type: 'TRIGGER_AUTOFILL'; applicationId: string; tabId: number };
+  | { type: 'TRIGGER_AUTOFILL'; applicationId: string; tabId: number }
+  | { type: 'RUN_AUTO_APPLY' }
+  | { type: 'STOP_AUTO_APPLY' }
+  | { type: 'GET_AUTO_APPLY' };
+
+// Check the queue every hour while Chrome is open. Each pass asks the server,
+// which returns nothing unless the user turned auto-apply on.
+chrome.runtime.onInstalled.addListener(() => {
+  void chrome.alarms.create(ALARM, { periodInMinutes: 60, delayInMinutes: 5 });
+});
+chrome.runtime.onStartup.addListener(() => {
+  void chrome.alarms.create(ALARM, { periodInMinutes: 60, delayInMinutes: 5 });
+});
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === ALARM) void runAutoApply('alarm');
+});
+
+async function fetchAutoApplySettings(token: string): Promise<AutoApplySettings | null> {
+  const res = await fetch(`${API_BASE_URL}/auto-apply/settings`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return res.ok ? ((await res.json()) as AutoApplySettings) : null;
+}
 
 async function getStoredToken(): Promise<string | null> {
   const data = await chrome.storage.local.get('autoapply_jwt');
@@ -85,6 +108,7 @@ chrome.runtime.onMessage.addListener((msg: ExtensionRequest, _sender, sendRespon
       const fillResult = await chrome.tabs.sendMessage(msg.tabId, {
         type: 'AUTOAPPLY_FILL',
         payload,
+        mode: 'review',
       });
       sendResponse({ ok: true, fillResult });
     })().catch((err: unknown) => {
@@ -93,6 +117,28 @@ chrome.runtime.onMessage.addListener((msg: ExtensionRequest, _sender, sendRespon
         error: err instanceof Error ? err.message : 'Autofill failed',
       });
     });
+    return true;
+  }
+
+  if (msg.type === 'RUN_AUTO_APPLY') {
+    // Answer at once; the popup follows progress through storage.
+    void runAutoApply('manual');
+    sendResponse({ ok: true });
+    return false;
+  }
+
+  if (msg.type === 'STOP_AUTO_APPLY') {
+    requestStop();
+    sendResponse({ ok: true });
+    return false;
+  }
+
+  if (msg.type === 'GET_AUTO_APPLY') {
+    (async () => {
+      const token = await getStoredToken();
+      const settings = token ? await fetchAutoApplySettings(token).catch(() => null) : null;
+      sendResponse({ run: await readRunState(), settings });
+    })();
     return true;
   }
 

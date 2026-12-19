@@ -75,6 +75,15 @@
         color: #1f1b18;
         border: 1px solid #cfc7bc;
       }
+      .auto-note {
+        margin-top: 8px;
+        font-size: 11px;
+        line-height: 1.4;
+      }
+      #auto-counts,
+      #auto-progress {
+        margin-top: 4px;
+      }
       #status {
         margin-top: 10px;
         font-size: 12px;
@@ -90,6 +99,15 @@
       <div><strong>Monthly Free Limit Reached</strong></div>
       <div>Upgrade to Yearly (₹2,000) or Lifetime (₹5,000) to continue auto-filling.</div>
       <a href="http://localhost:5173/pricing" target="_blank" rel="noreferrer">Open Pricing</a>
+    </div>
+
+    <div class="card" id="auto-card">
+      <div><strong>Auto-apply</strong> <span id="auto-state" class="muted">Checking...</span></div>
+      <div id="auto-counts" class="muted"></div>
+      <div id="auto-progress" class="muted"></div>
+      <button id="auto-run" type="button">Apply to ready matches now</button>
+      <button id="auto-stop" type="button" class="secondary" hidden>Stop</button>
+      <div class="muted auto-note">Runs in background tabs while Chrome is open. Stops for CAPTCHAs and unanswered questions; those wait for you on your dashboard.</div>
     </div>
 
     <div class="card">

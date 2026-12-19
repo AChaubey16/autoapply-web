@@ -4,6 +4,7 @@ export type ApplicationStatus =
   | 'MATCHED'
   | 'TAILORING'
   | 'READY_FOR_REVIEW'
+  | 'NEEDS_ATTENTION'
   | 'APPROVED'
   | 'APPLIED'
   | 'REJECTED'
@@ -99,6 +100,8 @@ export interface ApplicationSummary {
   status: ApplicationStatus;
   resumePdfPath: string | null;
   tailoredResumeJson: string | null;
+  /** Why auto-apply stopped, for NEEDS_ATTENTION. */
+  errorMessage?: string | null;
   createdAt: string;
   updatedAt: string;
   jobDescription?: string;
@@ -126,6 +129,8 @@ export interface AutofillPayload {
   applicationId: string;
   jobUrl: string;
   atsProvider: AtsProvider;
+  jobTitle?: string;
+  companySlug?: string;
   resume: MasterResumeJson;
   vault: AtsVaultPayload;
   pdfBase64?: string;
@@ -151,3 +156,48 @@ export interface CheckoutResponse {
   activated: boolean;
 }
 
+
+/** Auto-apply: the extension submits ready applications for users who turn it on. */
+export type AttemptOutcome = 'SUBMITTED' | 'NEEDS_ATTENTION' | 'FAILED';
+
+export interface AutoApplySettings {
+  enabled: boolean;
+  minScore: number;
+  dailyLimit: number;
+  maxDailyLimit: number;
+  appliedToday: number;
+  remainingToday: number;
+  needsAttention: number;
+  supportedProviders: string[];
+}
+
+export interface AutoApplyQueueItem {
+  applicationId: string;
+  jobTitle: string;
+  companySlug: string;
+  atsProvider: AtsProvider;
+  jobUrl: string;
+  similarityScore: number;
+}
+
+export interface AutoApplyQueue {
+  enabled: boolean;
+  remainingToday: number;
+  items: AutoApplyQueueItem[];
+}
+
+export interface AutoApplyResult {
+  outcome: AttemptOutcome;
+  reason?: string;
+  filledFields: number;
+  details?: Record<string, unknown>;
+}
+
+export interface AutoApplyAttempt {
+  id: string;
+  applicationId: string;
+  outcome: AttemptOutcome;
+  reason: string | null;
+  filledFields: number;
+  createdAt: string;
+}

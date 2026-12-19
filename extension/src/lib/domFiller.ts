@@ -1,4 +1,5 @@
 import type { AutofillPayload } from '@shared/types/api';
+import { fillAndSubmit } from './autoSubmit';
 
 export interface FillResult {
   filledFields: number;
@@ -65,9 +66,9 @@ export function attachResumePdf(
   filename: string,
   base64Pdf?: string
 ): boolean {
-  const bytes = base64Pdf
-    ? Uint8Array.from(atob(base64Pdf), (c) => c.charCodeAt(0))
-    : new TextEncoder().encode('%PDF-1.4\n% AutoApply tailored resume placeholder\n');
+  // Never attach a stand-in file: without the real PDF the user attaches one.
+  if (!base64Pdf) return false;
+  const bytes = Uint8Array.from(atob(base64Pdf), (c) => c.charCodeAt(0));
 
   const file = new File([bytes], filename, { type: 'application/pdf' });
   const dt = new DataTransfer();
@@ -99,21 +100,42 @@ export function splitFullName(fullName: string): { firstName: string; lastName: 
   return { firstName, lastName };
 }
 
+type ContentMessage =
+  | { type: 'AUTOAPPLY_PING' }
+  | { type: 'AUTOAPPLY_FILL'; payload: AutofillPayload; mode?: 'review' | 'auto' };
+
+/**
+ * Listens for the background script. "review" fills the form and stops, so the
+ * user checks and submits. "auto" fills, runs every safety check, and submits.
+ */
 export function registerAtsMessageListener(
   handler: (payload: AutofillPayload) => FillResult
 ): void {
   chrome.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) => {
-    if (
-      typeof message === 'object' &&
-      message !== null &&
-      'type' in message &&
-      (message as { type: string }).type === 'AUTOAPPLY_FILL' &&
-      'payload' in message
-    ) {
-      const result = handler((message as { payload: AutofillPayload }).payload);
-      sendResponse(result);
+    if (typeof message !== 'object' || message === null || !('type' in message)) return false;
+    const msg = message as ContentMessage;
+
+    if (msg.type === 'AUTOAPPLY_PING') {
+      sendResponse({ ready: true });
+      return false;
+    }
+    if (msg.type !== 'AUTOAPPLY_FILL') return false;
+
+    if (msg.mode === 'auto') {
+      fillAndSubmit(handler, msg.payload)
+        .then(sendResponse)
+        .catch((err: unknown) =>
+          sendResponse({
+            stage: 'stopped',
+            outcome: 'FAILED',
+            reason: err instanceof Error ? err.message : 'The page script failed',
+            filledFields: 0,
+          })
+        );
       return true;
     }
+
+    sendResponse(handler(msg.payload));
     return false;
   });
 }

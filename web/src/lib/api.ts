@@ -4,6 +4,8 @@ import type {
   AtsVaultPayload,
   AuthResponse,
   AutofillPayload,
+  AutoApplyAttempt,
+  AutoApplySettings,
   CheckoutResponse,
   JobSummary,
   MasterResumeJson,
@@ -195,6 +197,32 @@ async function request<T>(
   return (await res.json()) as T;
 }
 
+/**
+ * The backend calls a sent application SUBMITTED; the web app calls it APPLIED.
+ * Translate at the edge so the rest of the app has one name.
+ */
+function fromServerStatus(app: ApplicationSummary): ApplicationSummary {
+  return (app.status as string) === 'SUBMITTED' ? { ...app, status: 'APPLIED' } : app;
+}
+function toServerStatus(status: string): string {
+  return status === 'APPLIED' ? 'SUBMITTED' : status;
+}
+
+const DEMO_AUTO_APPLY_KEY = 'autoapply_demo_auto_apply';
+const DEMO_AUTO_APPLY: AutoApplySettings = {
+  enabled: false, minScore: 0.8, dailyLimit: 10, maxDailyLimit: 25,
+  appliedToday: 0, remainingToday: 10, needsAttention: 0,
+  supportedProviders: ['GREENHOUSE', 'LEVER', 'ASHBY'],
+};
+function readDemoAutoApply(): AutoApplySettings {
+  try {
+    const raw = localStorage.getItem(DEMO_AUTO_APPLY_KEY);
+    return raw ? { ...DEMO_AUTO_APPLY, ...(JSON.parse(raw) as Partial<AutoApplySettings>) } : DEMO_AUTO_APPLY;
+  } catch {
+    return DEMO_AUTO_APPLY;
+  }
+}
+
 export const api = {
   async signup(payload: {
     email: string;
@@ -375,16 +403,17 @@ export const api = {
     size?: number;
   }): Promise<PageResponse<ApplicationSummary> & { isDemo?: boolean }> {
     const qs = new URLSearchParams();
-    if (params.status && params.status !== 'ALL') qs.set('status', params.status);
+    if (params.status && params.status !== 'ALL') qs.set('status', toServerStatus(params.status));
     qs.set('page', String(params.page ?? 0));
     qs.set('size', String(params.size ?? 50));
 
     try {
-      return await request<PageResponse<ApplicationSummary>>(
+      const page = await request<PageResponse<ApplicationSummary>>(
         `/applications?${qs.toString()}`,
         {},
         true
       );
+      return { ...page, content: page.content.map(fromServerStatus) };
     } catch {
       const filtered =
         params.status && params.status !== 'ALL'
@@ -401,7 +430,8 @@ export const api = {
         {},
         true
       );
-      return page.content.find((a) => a.id === id) ?? null;
+      const found = page.content.find((a) => a.id === id);
+      return found ? fromServerStatus(found) : null;
     } catch {
       return DEMO_APPLICATIONS.find((a) => a.id === id) ?? DEMO_APPLICATIONS[0] ?? null;
     }
@@ -412,14 +442,15 @@ export const api = {
     status: Extract<ApplicationStatus, 'APPROVED' | 'APPLIED' | 'REJECTED'>
   ): Promise<ApplicationSummary> {
     try {
-      return await request<ApplicationSummary>(
+      const updated = await request<ApplicationSummary>(
         `/applications/${encodeURIComponent(id)}/status`,
         {
           method: 'PATCH',
-          body: JSON.stringify({ status }),
+          body: JSON.stringify({ status: toServerStatus(status) }),
         },
         true
       );
+      return fromServerStatus(updated);
     } catch {
       const existing = DEMO_APPLICATIONS.find((a) => a.id === id) ?? DEMO_APPLICATIONS[0]!;
       return { ...existing, status, updatedAt: new Date().toISOString() };
@@ -448,6 +479,26 @@ export const api = {
         screeningAnswers: DEFAULT_SCREENING_ANSWERS,
       };
     }
+  },
+
+  async getAutoApplySettings(): Promise<AutoApplySettings> {
+    if (isDemoSession()) return readDemoAutoApply();
+    return request<AutoApplySettings>('/auto-apply/settings', {}, true);
+  },
+
+  async saveAutoApplySettings(next: Pick<AutoApplySettings, 'enabled' | 'minScore' | 'dailyLimit'>): Promise<AutoApplySettings> {
+    if (isDemoSession()) {
+      const saved = { ...readDemoAutoApply(), ...next };
+      saved.remainingToday = Math.max(0, saved.dailyLimit - saved.appliedToday);
+      localStorage.setItem(DEMO_AUTO_APPLY_KEY, JSON.stringify(saved));
+      return saved;
+    }
+    return request<AutoApplySettings>('/auto-apply/settings', { method: 'PUT', body: JSON.stringify(next) }, true);
+  },
+
+  async listAutoApplyAttempts(limit = 10): Promise<AutoApplyAttempt[]> {
+    if (isDemoSession()) return [];
+    return request<AutoApplyAttempt[]>(`/auto-apply/attempts?limit=${limit}`, {}, true);
   },
 
   async getBillingStatus(): Promise<SubscriptionStatus> {

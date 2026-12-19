@@ -1,4 +1,5 @@
-import type { SubscriptionStatus } from '@shared/types/api';
+import type { AutoApplySettings, SubscriptionStatus } from '@shared/types/api';
+import type { RunState } from './autoApply';
 
 const authStateEl = document.getElementById('auth-state');
 const planStateEl = document.getElementById('plan-state');
@@ -116,5 +117,59 @@ fillBtn?.addEventListener('click', async () => {
   }
 });
 
+const autoStateEl = document.getElementById('auto-state');
+const autoCountsEl = document.getElementById('auto-counts');
+const autoProgressEl = document.getElementById('auto-progress');
+const autoRunBtn = document.getElementById('auto-run') as HTMLButtonElement | null;
+const autoStopBtn = document.getElementById('auto-stop') as HTMLButtonElement | null;
+
+function renderAutoApply(run: RunState, settings: AutoApplySettings | null): void {
+  if (autoStateEl) {
+    autoStateEl.textContent = !settings
+      ? '· sign in to use'
+      : settings.enabled
+        ? `· on, ${Math.round(settings.minScore * 100)}%+ matches`
+        : '· off (turn it on in your dashboard)';
+  }
+  if (autoCountsEl) {
+    autoCountsEl.textContent = settings
+      ? `Applied today: ${settings.appliedToday} of ${settings.dailyLimit} · Need you: ${settings.needsAttention}`
+      : '';
+  }
+  if (autoProgressEl) {
+    autoProgressEl.textContent = run.running
+      ? `${run.message}${run.current ? ` · ${run.current}` : ''} · ${run.submitted} submitted, ${run.needsYou} need you`
+      : run.message;
+  }
+  if (autoRunBtn) {
+    autoRunBtn.hidden = run.running;
+    autoRunBtn.disabled = !settings?.enabled || settings.remainingToday <= 0;
+  }
+  if (autoStopBtn) autoStopBtn.hidden = !run.running;
+}
+
+async function refreshAutoApply(): Promise<void> {
+  const res = (await chrome.runtime.sendMessage({ type: 'GET_AUTO_APPLY' })) as {
+    run: RunState;
+    settings: AutoApplySettings | null;
+  };
+  renderAutoApply(res.run, res.settings);
+}
+
+autoRunBtn?.addEventListener('click', async () => {
+  await chrome.runtime.sendMessage({ type: 'RUN_AUTO_APPLY' });
+  setTimeout(() => void refreshAutoApply(), 300);
+});
+
+autoStopBtn?.addEventListener('click', async () => {
+  await chrome.runtime.sendMessage({ type: 'STOP_AUTO_APPLY' });
+  void refreshAutoApply();
+});
+
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && changes.autoapply_run) void refreshAutoApply();
+});
+
 void refreshSession();
 void inspectCurrentTab();
+void refreshAutoApply();
