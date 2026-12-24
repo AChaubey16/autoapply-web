@@ -1,13 +1,12 @@
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Check, ExternalLink, Minus } from 'lucide-react';
-import { actionErrorMessage, api, getCachedResume, triggerQuotaExceeded } from '@/lib/api';
-import { DEFAULT_SCREENING_ANSWERS } from '@/lib/demoData';
+import { actionErrorMessage, api, getCachedResume, isDemoSession, triggerQuotaExceeded } from '@/lib/api';
 import { queryKeys } from '@/lib/queryKeys';
 import { useSubscriptionStatus } from '@/lib/useSubscriptionStatus';
 import { PROVIDER, STATUS_LABEL, companyName } from '@/lib/jobs';
-import type { ApplicationStatus, MasterResumeJson, ScreeningQuestionAnswer } from '@shared/types/api';
+import type { ApplicationStatus, ApplicationSummary, MasterResumeJson, ScreeningQuestionAnswer } from '@shared/types/api';
 
 /** Common skills to look for in a description, on top of the ones on your resume. */
 const COMMON_KEYWORDS = ['Go', 'Java', 'Python', 'TypeScript', 'React', 'PostgreSQL', 'Redis', 'Kafka', 'Kubernetes', 'Docker', 'AWS', 'GCP', 'gRPC', 'GraphQL', 'Terraform', 'observability', 'idempotency', 'microservices', 'SQL'];
@@ -34,6 +33,45 @@ function hasTerm(text: string, term: string): boolean {
   return new RegExp(`(^|[^a-z0-9+#])${escapeRegex(term)}([^a-z0-9+#]|$)`, 'i').test(text);
 }
 
+const EMPTY_RESUME: MasterResumeJson = {
+  name: '', email: '', phone: '', summary: '', experience: [], projects: [], skills: [], education: [],
+};
+
+/** The tailored resume comes from a model through the worker: a missing list arrives as null. */
+function readTailored(json: string | null | undefined): MasterResumeJson | null {
+  if (!json) return null;
+  try {
+    const r = JSON.parse(json) as Partial<MasterResumeJson>;
+    return {
+      ...EMPTY_RESUME,
+      ...r,
+      experience: (r.experience ?? []).map((e) => ({ ...e, bullets: e.bullets ?? [] })),
+      skills: r.skills ?? [],
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** The answers saved for this job, then any question auto-apply stopped at. */
+function questionsFor(app: ApplicationSummary): ScreeningQuestionAnswer[] {
+  let saved: ScreeningQuestionAnswer[] = [];
+  try {
+    const parsed: unknown = JSON.parse(app.screeningAnswers ?? '[]');
+    if (Array.isArray(parsed)) saved = parsed as ScreeningQuestionAnswer[];
+  } catch {
+    // unreadable answers count as none
+  }
+  const asked = /^Needs your answer: (.+)$/.exec(app.errorMessage ?? '')?.[1];
+  const missing = asked ? asked.replace(/ and \d+ more$/, '').split('; ') : [];
+  return [
+    ...saved,
+    ...missing
+      .filter((q) => !saved.some((s) => s.question === q))
+      .map((q) => ({ id: crypto.randomUUID(), question: q, answer: '', required: true })),
+  ];
+}
+
 type Tab = 'job' | 'resume' | 'questions';
 
 export function ApplicationReviewPage() {
@@ -43,7 +81,10 @@ export function ApplicationReviewPage() {
 
   const [tab, setTab] = useState<Tab>('job');
   const [resumeView, setResumeView] = useState<'changes' | 'preview'>('changes');
-  const [answers, setAnswers] = useState<ScreeningQuestionAnswer[]>(DEFAULT_SCREENING_ANSWERS);
+  const [answers, setAnswers] = useState<ScreeningQuestionAnswer[]>([]);
+  const [answersEdited, setAnswersEdited] = useState(false);
+  /** Questions typed in by the user, whose wording stays editable. */
+  const [added, setAdded] = useState<Set<string>>(new Set());
   const [approveNotice, setApproveNotice] = useState<string | null>(null);
 
   const [approveError, setApproveError] = useState<string | null>(null);
@@ -64,15 +105,32 @@ export function ApplicationReviewPage() {
     },
   });
 
-  const originalResume = useMemo(() => getCachedResume(), []);
-  const tailoredResume = useMemo<MasterResumeJson>(() => {
-    if (!app?.tailoredResumeJson) return originalResume;
-    try {
-      return JSON.parse(app.tailoredResumeJson) as MasterResumeJson;
-    } catch {
-      return originalResume;
-    }
-  }, [app?.tailoredResumeJson, originalResume]);
+  useEffect(() => {
+    if (app && !answersEdited) setAnswers(questionsFor(app));
+  }, [app, answersEdited]);
+
+  const answersMutation = useMutation({
+    mutationFn: (list: ScreeningQuestionAnswer[]) => api.saveScreeningAnswers(id, list),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: queryKeys.applicationDetail(id) });
+      setAnswersEdited(false);
+    },
+  });
+
+  const editAnswer = (idx: number, patch: Partial<ScreeningQuestionAnswer>) => {
+    answersMutation.reset();
+    setAnswersEdited(true);
+    setAnswers((list) => list.map((a, i) => (i === idx ? { ...a, ...patch } : a)));
+  };
+
+  // Never compare against the sample person's resume: only the demo account may see it.
+  const { data: myResume } = useQuery({ queryKey: ['resume', 'me'], queryFn: api.getMyResume });
+  const originalResume = useMemo(
+    () => myResume ?? (isDemoSession() ? getCachedResume() : EMPTY_RESUME),
+    [myResume]
+  );
+  const tailored = useMemo(() => readTailored(app?.tailoredResumeJson), [app?.tailoredResumeJson]);
+  const tailoredResume = tailored ?? originalResume;
 
   // Never invent a description: with none saved, the tab says so and links to the post.
   const jdText = app?.jobDescription?.trim() ?? '';
@@ -136,8 +194,10 @@ export function ApplicationReviewPage() {
   const name = companyName(app.companySlug);
   const current = stepIndex(app.status);
   const needsYou = app.status === 'NEEDS_ATTENTION' || app.status === 'FAILED';
+  const asksQuestions = (app.errorMessage ?? '').startsWith('Needs your answer');
   const totalKw = keywords.matched.length + keywords.missing.length;
-  const canApprove = app.status === 'READY_FOR_REVIEW' || app.status === 'MATCHED' || app.status === 'TAILORING';
+  const canApprove = app.status === 'READY_FOR_REVIEW' || app.status === 'MATCHED' || app.status === 'TAILORING' ||
+    (app.status === 'NEEDS_ATTENTION' && !!app.resumePdfPath);
 
   const approve = () => {
     if (isFreeExhausted) {
@@ -194,7 +254,7 @@ export function ApplicationReviewPage() {
       </ol>
 
       {needsYou && app.errorMessage && (
-        <p className="jd-alert"><b>Auto-apply stopped:</b> {app.errorMessage}. Answer it below, or finish the form yourself on the job post.</p>
+        <p className="jd-alert"><b>Auto-apply stopped:</b> {app.errorMessage}. {asksQuestions ? 'Answer under Application questions and approve it again, or finish the form yourself on the job post.' : 'Finish the form yourself on the job post.'}</p>
       )}
       {approveNotice && <p className="jd-ok">{approveNotice}</p>}
       {approveError && <p role="alert" className="jd-alert">{approveError}</p>}
@@ -240,7 +300,13 @@ export function ApplicationReviewPage() {
                 <span className="jd-seg-note">One page, ATS-safe PDF</span>
               </div>
 
-              {resumeView === 'changes' ? (
+              {!tailored ? (
+                <p className="jd-text">
+                  {app.status === 'FAILED'
+                    ? 'We could not tailor your resume for this job.'
+                    : 'Your resume is still being tailored for this job. Check back in a few minutes.'}
+                </p>
+              ) : resumeView === 'changes' ? (
                 <div className="jd-diff">
                   <div className="jd-diff-block">
                     <h3>Summary</h3>
@@ -291,27 +357,62 @@ export function ApplicationReviewPage() {
 
           {tab === 'questions' && (
             <section id="panel-questions" role="tabpanel" aria-labelledby="tab-questions" className="jd-panel">
-              <p className="jd-hint">These answers go into the form when the extension fills it. Edit any of them for this job.</p>
+              <p className="jd-hint">Saved answers go into the form when the extension fills it. Use the employer’s own wording for the question.</p>
               <div className="jd-questions">
+                {answers.length === 0 && <p className="jd-text">No questions yet. If a form asks something we cannot answer, it shows up here.</p>}
                 {answers.map((item, idx) => (
                   <div key={item.id}>
-                    <label htmlFor={`sq-${item.id}`}>
-                      {item.question}
-                      {item.required && <span className="jd-req"> (required)</span>}
-                    </label>
+                    {added.has(item.id) ? (
+                      <input
+                        type="text"
+                        aria-label="Question"
+                        placeholder="Question on the form"
+                        maxLength={500}
+                        value={item.question}
+                        onChange={(e) => editAnswer(idx, { question: e.target.value })}
+                        className="field-input"
+                      />
+                    ) : (
+                      <label htmlFor={`sq-${item.id}`}>
+                        {item.question}
+                        {item.required && <span className="jd-req"> (required)</span>}
+                      </label>
+                    )}
                     <textarea
                       id={`sq-${item.id}`}
                       rows={3}
+                      maxLength={5000}
+                      aria-label={added.has(item.id) ? 'Answer' : undefined}
                       value={item.answer}
-                      onChange={(e) => {
-                        const next = [...answers];
-                        next[idx] = { ...item, answer: e.target.value };
-                        setAnswers(next);
-                      }}
+                      onChange={(e) => editAnswer(idx, { answer: e.target.value })}
                       className="field-input"
                     />
                   </div>
                 ))}
+                <div className="jd-head-actions">
+                  <button
+                    type="button"
+                    className="btn-line"
+                    onClick={() => {
+                      const row = { id: crypto.randomUUID(), question: '', answer: '', required: false };
+                      setAdded((s) => new Set(s).add(row.id));
+                      setAnswersEdited(true);
+                      setAnswers((list) => [...list, row]);
+                    }}
+                  >
+                    Add a question
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-ink"
+                    disabled={!answersEdited || answersMutation.isPending}
+                    onClick={() => answersMutation.mutate(answers.filter((a) => a.question.trim()))}
+                  >
+                    {answersMutation.isPending ? 'Saving…' : 'Save answers'}
+                  </button>
+                </div>
+                {answersMutation.isSuccess && !answersEdited && <p className="jd-ok" role="status">Answers saved.</p>}
+                {answersMutation.isError && <p role="alert" className="jd-alert">{actionErrorMessage(answersMutation.error)}</p>}
               </div>
             </section>
           )}
@@ -340,7 +441,9 @@ export function ApplicationReviewPage() {
 
           <section className="jd-card">
             <h2>Next step</h2>
-            {canApprove ? (
+            {app.status === 'NEEDS_ATTENTION' ? (
+              <p>Auto-apply could not finish this one. If the reason above says it may have been sent, check the job post first. Otherwise answer what is missing and approve it again, or finish the form yourself and mark it applied in the tracker.</p>
+            ) : canApprove ? (
               <p>Check the tailored resume and the answers. Approve, and the extension fills the form on the job post.</p>
             ) : app.status === 'APPROVED' ? (
               <p>Approved. Open the job post and use Auto-fill, or auto-apply will send it within your daily limit.</p>
@@ -354,7 +457,7 @@ export function ApplicationReviewPage() {
             <dl className="jd-facts">
               <div><dt>Status</dt><dd>{STATUS_LABEL[app.status] ?? app.status}</dd></div>
               <div><dt>Matched on</dt><dd>{new Date(app.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</dd></div>
-              <div><dt>Resume</dt><dd>{app.resumePdfPath ? 'Tailored PDF ready' : 'Tailored for this role'}</dd></div>
+              <div><dt>Resume</dt><dd>{app.resumePdfPath ? 'Tailored PDF ready' : 'Not tailored yet'}</dd></div>
             </dl>
           </section>
         </aside>

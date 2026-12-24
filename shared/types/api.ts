@@ -102,6 +102,8 @@ export interface ApplicationSummary {
   tailoredResumeJson: string | null;
   /** Why auto-apply stopped, for NEEDS_ATTENTION. */
   errorMessage?: string | null;
+  /** JSON list of ScreeningQuestionAnswer the user saved for this job. */
+  screeningAnswers?: string | null;
   createdAt: string;
   updatedAt: string;
   jobDescription?: string;

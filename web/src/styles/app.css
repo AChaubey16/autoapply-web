@@ -5,6 +5,7 @@
 /* Hallmark · waive 7b · the owner asked for Teal's colours, measured from tealhq.com, with #333 text on white · the shared shell, buttons and fields sit on Teal's white page as the owner asked */
 /* Hallmark · dropped user ? '/dashboard', setCenterTab, setSelectedIndex(idx), isFreeExhausted, logout(), setStatusFilter, e.stopPropagation() · the shell now splits into a signed-in sidebar and a signed-out bar with their own brand links and sign-out, and the tracker and job page were rebuilt on Teal's structure with new stage, search, sort, tab and approve handlers */
 /* Hallmark · dropped appsQuery.refetch() · it lived in MatchOverview, an unused component deleted in the audit; the dashboard and tracker keep their own retry buttons */
+/* Hallmark · dropped onChange={(e) => { const next = [...answers]; next[idx] = { ...item, answer: e.target.value }; setAnswers(next); }} · it edited answers that were never saved; editAnswer now tracks the change and Save answers stores it */
 @import url("./tokens.css");
 @import url("./base.css") layer(base);
 @import "tailwindcss";

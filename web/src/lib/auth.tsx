@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { UserProfile } from '@shared/types/api';
-import { api, clearCachedResume, getStoredToken, setStoredToken } from './api';
+import { ApiError, api, clearCachedResume, getStoredToken, setStoredToken, subscribeSessionEnded } from './api';
 import { queryKeys } from './queryKeys';
 
 interface AuthContextValue {
@@ -34,10 +34,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       const profile = await api.me();
       setUser(profile);
-    } catch {
-      setStoredToken(null);
-      setToken(null);
-      setUser(null);
+    } catch (err) {
+      // Only the server can end a session. A dropped connection or a restart must
+      // not sign anyone out; RequireAuth offers to try again.
+      if (err instanceof ApiError && [401, 403, 404].includes(err.status)) {
+        setStoredToken(null);
+        setToken(null);
+        setUser(null);
+      }
     } finally {
       setIsLoading(false);
     }
@@ -86,6 +90,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
     queryClient.clear();
   };
+
+  useEffect(() => subscribeSessionEnded(logout), []);
 
   return (
     <AuthContext.Provider value={{ user, token, isLoading, login, signup, completeOAuth, logout, refreshUser }}>

@@ -40,7 +40,7 @@ export function DashboardPage() {
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: queryKeys.applications({ status: 'ALL' }),
-    queryFn: () => api.listApplications({ status: 'ALL', size: 100 }),
+    queryFn: () => api.listAllApplications(),
   });
   const { data: autoApply } = useQuery({ queryKey: queryKeys.autoApply, queryFn: api.getAutoApplySettings });
 

@@ -16,6 +16,7 @@ declare const __API_BASE_URL__: string;
 export const API_BASE_URL = __API_BASE_URL__;
 export const RUN_KEY = 'autoapply_run';
 const TOKEN_KEY = 'autoapply_jwt';
+const PENDING_KEY = 'autoapply_unreported';
 
 const PAGE_LOAD_TIMEOUT_MS = 45_000;
 const CONTENT_READY_TIMEOUT_MS = 15_000;
@@ -103,12 +104,19 @@ function waitForTabLoad(tabId: number): Promise<void> {
     }, PAGE_LOAD_TIMEOUT_MS);
     const listener = (id: number, info: chrome.tabs.TabChangeInfo) => {
       if (id === tabId && info.status === 'complete') {
-        clearTimeout(timer);
-        chrome.tabs.onUpdated.removeListener(listener);
-        resolve();
+        done();
       }
     };
+    const done = () => {
+      clearTimeout(timer);
+      chrome.tabs.onUpdated.removeListener(listener);
+      resolve();
+    };
     chrome.tabs.onUpdated.addListener(listener);
+    // A fast page can finish loading before the listener is in place.
+    void chrome.tabs.get(tabId).then((tab) => {
+      if (tab.status === 'complete' && /^https?:/.test(tab.url ?? '')) done();
+    }, () => undefined);
   });
 }
 
@@ -130,12 +138,14 @@ async function waitForContentScript(tabId: number): Promise<void> {
 async function waitForConfirmation(tabId: number): Promise<{ ok: boolean; reason: string; url?: string }> {
   const deadline = Date.now() + CONFIRM_TIMEOUT_MS;
   const startUrl = (await chrome.tabs.get(tabId)).url ?? '';
+  // On a board such as /applied-labs/ the address says nothing; rely on the page text there.
+  const urlIsProof = !CONFIRM_URL.test(safePath(startUrl));
   while (Date.now() < deadline) {
     await sleep(1000);
     const tab = await chrome.tabs.get(tabId).catch(() => null);
     if (!tab) return { ok: false, reason: 'The tab was closed before the site confirmed' };
     const url = tab.url ?? '';
-    if (url && url !== startUrl && CONFIRM_URL.test(safePath(url))) {
+    if (urlIsProof && url && url !== startUrl && CONFIRM_URL.test(safePath(url))) {
       return { ok: true, reason: 'Confirmation page shown', url };
     }
     if (tab.status !== 'complete') continue;
@@ -167,13 +177,46 @@ async function report(jwt: string, item: AutoApplyQueueItem, result: AutoApplyRe
   });
 }
 
+/**
+ * The result of the application being worked on, kept until the server has it. Without
+ * this, a lost connection right after submitting would leave the job in the queue and
+ * the next pass would apply to it a second time.
+ */
+interface Unreported {
+  item: AutoApplyQueueItem;
+  result: AutoApplyResult;
+}
+
+async function savePending(item: AutoApplyQueueItem, result: AutoApplyResult): Promise<void> {
+  await chrome.storage.local.set({ [PENDING_KEY]: { item, result } satisfies Unreported });
+}
+
+async function reportPending(jwt: string): Promise<void> {
+  const data = await chrome.storage.local.get(PENDING_KEY);
+  const pending = data[PENDING_KEY] as Unreported | undefined;
+  if (!pending) return;
+  try {
+    await report(jwt, pending.item, pending.result);
+  } catch (err) {
+    // 409: already recorded. 404: another account's application. Anything else: keep it.
+    if (!(err instanceof ApiError && (err.status === 409 || err.status === 404))) throw err;
+  }
+  await chrome.storage.local.remove(PENDING_KEY);
+}
+
+/** Chrome can stop the extension mid-run; do not show "running" forever after that. */
+export async function clearStaleRun(): Promise<void> {
+  const state = await readRunState();
+  if (state.running && !inFlight) {
+    await setRunState({ running: false, current: null, finishedAt: new Date().toISOString(), message: 'The last run was cut short.' });
+  }
+}
+
 type ContentResponse =
   | { stage: 'clicked'; filledFields: number; answeredQuestions: number }
   | { stage: 'stopped'; outcome: 'NEEDS_ATTENTION' | 'FAILED'; reason: string; filledFields: number; missing?: string[] };
 
-async function applyTo(jwt: string, item: AutoApplyQueueItem): Promise<AutoApplyResult> {
-  const payload = await api<AutofillPayload>(
-    `/applications/${encodeURIComponent(item.applicationId)}/autofill-payload`, jwt);
+async function applyTo(item: AutoApplyQueueItem, payload: AutofillPayload): Promise<AutoApplyResult> {
   if (!payload.pdfBase64) {
     return { outcome: 'NEEDS_ATTENTION', reason: 'No tailored resume PDF to attach yet', filledFields: 0 };
   }
@@ -226,6 +269,7 @@ export async function runAutoApply(trigger: 'manual' | 'alarm'): Promise<RunStat
   let state = await setRunState({ ...IDLE, running: true, startedAt: new Date().toISOString(), message: 'Checking your queue' });
 
   try {
+    await reportPending(jwt);
     const queue = await api<AutoApplyQueue>('/auto-apply/queue', jwt);
     if (!queue.enabled) {
       return await setRunState({ running: false, finishedAt: new Date().toISOString(), message: 'Auto-apply is off. Turn it on in your AutoApply dashboard.' });
@@ -241,13 +285,18 @@ export async function runAutoApply(trigger: 'manual' | 'alarm'): Promise<RunStat
     for (const [i, item] of queue.items.entries()) {
       if (stopRequested) break;
       state = await setRunState({ current: `${item.jobTitle} at ${item.companySlug}`, message: `Applying ${i + 1} of ${queue.items.length}` });
-      const result = await applyTo(jwt, item);
-      try {
-        await report(jwt, item, result);
-      } catch (err) {
-        if (err instanceof ApiError && err.status === 409) continue; // already handled elsewhere
-        throw err;
-      }
+      const payload = await api<AutofillPayload>(
+        `/applications/${encodeURIComponent(item.applicationId)}/autofill-payload`, jwt);
+      // Written first, so if Chrome stops the extension now the user is asked to check
+      // instead of the job being sent twice.
+      await savePending(item, {
+        outcome: 'NEEDS_ATTENTION',
+        reason: 'Auto-apply was cut short; check the employer site before trying again',
+        filledFields: 0,
+      });
+      const result = await applyTo(item, payload);
+      await savePending(item, result);
+      await reportPending(jwt);
       state = await setRunState(
         result.outcome === 'SUBMITTED' ? { submitted: state.submitted + 1 } : { needsYou: state.needsYou + 1 }
       );

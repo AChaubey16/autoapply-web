@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/lib/auth';
-import { api, DEMO_MODE, oauthStartUrl, type SocialProvider } from '@/lib/api';
+import { ApiError, api, DEMO_MODE, oauthStartUrl, type SocialProvider } from '@/lib/api';
 import { homePathFor } from '@/components/RouteGuards';
 
 const OAUTH_ERRORS: Record<string, string> = {
@@ -79,7 +79,11 @@ export function AuthPage() {
         );
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Authentication failed');
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : 'We could not reach AutoApply. Check your connection and try again.'
+      );
     } finally {
       setSubmitting(false);
     }
