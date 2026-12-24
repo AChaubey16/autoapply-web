@@ -1,7 +1,9 @@
 import type { AutoApplySettings, AutofillPayload, SubscriptionStatus } from '@shared/types/api';
-import { API_BASE_URL, readRunState, requestStop, runAutoApply } from './autoApply';
+import { API_BASE_URL, clearStaleRun, readRunState, requestStop, runAutoApply } from './autoApply';
 
 const ALARM = 'autoapply-hourly';
+
+void clearStaleRun();
 
 type ExtensionRequest =
   | { type: 'SAVE_TOKEN'; token: string | null }

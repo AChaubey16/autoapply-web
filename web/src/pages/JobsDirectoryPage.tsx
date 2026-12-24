@@ -231,7 +231,9 @@ export function JobsDirectoryPage() {
           </div>
           {data?.isDemo && (
             <span className="text-xs text-[var(--color-muted)]">
-              Showing sample directory (connect backend at {import.meta.env.VITE_API_BASE_URL || 'localhost:8080'})
+              {import.meta.env.DEV
+                ? `Showing sample directory (connect backend at ${import.meta.env.VITE_API_BASE_URL || 'localhost:8080'})`
+                : 'Showing sample jobs'}
             </span>
           )}
         </div>

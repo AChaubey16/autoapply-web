@@ -158,8 +158,8 @@ export function OnboardingPage() {
       }
       setUploadStatus(null);
       setUploadError(
-        err instanceof ApiError && err.status === 400
-          ? 'We could not read that file. Try a PDF or DOCX exported from your editor.'
+        err instanceof ApiError
+          ? err.message
           : 'The upload did not go through. Check your connection and try again.'
       );
     },

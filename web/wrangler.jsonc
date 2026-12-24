@@ -1,0 +1,13 @@
+// Cloudflare Workers static assets. Build first, then deploy:
+//   VITE_DEMO_MODE=true VITE_API_BASE_URL=<api>/api/v1 npm run build
+//   npx wrangler@4 deploy
+{
+  "$schema": "https://unpkg.com/wrangler@4/config-schema.json",
+  "name": "autoapply",
+  "compatibility_date": "2026-12-19",
+  "assets": {
+    "directory": "./dist",
+    // Unknown paths (/dashboard, /jobs/123) get index.html so the React router takes over.
+    "not_found_handling": "single-page-application"
+  }
+}

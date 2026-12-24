@@ -12,6 +12,7 @@ import type {
   PageResponse,
   PlanType,
   PreferencesPayload,
+  ScreeningQuestionAnswer,
   SubscriptionStatus,
   UserProfile,
 } from '@shared/types/api';
@@ -66,6 +67,7 @@ function canUseDemo(err: unknown): boolean {
 }
 
 /** Demo only: status changes the user made, so approve and reject stick. */
+const DEMO_ANSWERS_KEY = 'autoapply_demo_answers';
 const DEMO_STATUS_KEY = 'autoapply_demo_app_status';
 function readDemoStatuses(): Record<string, ApplicationStatus> {
   try {
@@ -165,6 +167,27 @@ export class ApiError extends Error {
   }
 }
 
+type SessionListener = () => void;
+const sessionListeners = new Set<SessionListener>();
+
+/** Runs when the server says the signed-in session is no longer valid. */
+export function subscribeSessionEnded(listener: SessionListener): () => void {
+  sessionListeners.add(listener);
+  return () => {
+    sessionListeners.delete(listener);
+  };
+}
+
+/** The server's own sentence for the user, from its JSON error body. */
+function serverMessage(text: string): string | null {
+  try {
+    const message = (JSON.parse(text) as { message?: unknown }).message;
+    return typeof message === 'string' && message.trim() ? message : null;
+  } catch {
+    return null;
+  }
+}
+
 type QuotaListener = () => void;
 const quotaListeners = new Set<QuotaListener>();
 
@@ -210,7 +233,11 @@ async function request<T>(
     if (text.includes('QUOTA_EXCEEDED')) {
       triggerQuotaExceeded();
     }
-    throw new ApiError(text || `Request failed (${res.status})`, res.status);
+    // A wrong password is also a 401, but nobody was signed in yet.
+    if (res.status === 401 && token && !path.startsWith('/auth/login')) {
+      sessionListeners.forEach((listener) => listener());
+    }
+    throw new ApiError(serverMessage(text) ?? `Something went wrong (${res.status}). Try again in a minute.`, res.status);
   }
 
   return (await res.json()) as T;
@@ -223,6 +250,7 @@ async function request<T>(
 export function actionErrorMessage(err: unknown): string | null {
   if (err instanceof ApiError && err.status === 402) return null;
   if (err instanceof ApiError && err.status === 401) return 'Your session has ended. Sign in again, then retry.';
+  if (err instanceof ApiError && err.status === 409) return err.message;
   if (isNetworkError(err)) return 'We could not reach AutoApply. Check your connection and try again.';
   return 'That did not go through. Try again in a minute.';
 }
@@ -231,8 +259,12 @@ export function actionErrorMessage(err: unknown): string | null {
  * The backend calls a sent application SUBMITTED; the web app calls it APPLIED.
  * Translate at the edge so the rest of the app has one name.
  */
-function fromServerStatus(app: ApplicationSummary): ApplicationSummary {
-  return (app.status as string) === 'SUBMITTED' ? { ...app, status: 'APPLIED' } : app;
+function fromServerStatus(app: ApplicationSummary & { tailoredResumeUrl?: string | null }): ApplicationSummary {
+  return {
+    ...app,
+    status: (app.status as string) === 'SUBMITTED' ? 'APPLIED' : app.status,
+    resumePdfPath: app.tailoredResumeUrl ?? null,
+  };
 }
 function toServerStatus(status: string): string {
   return status === 'APPLIED' ? 'SUBMITTED' : status;
@@ -409,11 +441,13 @@ export const api = {
         if (params.remote !== undefined && j.remote !== params.remote) return false;
         if (params.ats && j.atsProvider.toUpperCase() !== params.ats.toUpperCase()) return false;
         if (params.q) {
-          const needle = params.q.toLowerCase();
+          // Same rule as the server: "finance, Mumbai" means finance jobs in Mumbai.
+          const comma = params.q.indexOf(',');
+          const needle = (comma < 0 ? params.q : params.q.slice(0, comma)).trim().toLowerCase();
+          const place = comma < 0 ? '' : params.q.slice(comma + 1).trim().toLowerCase();
           return (
-            j.title.toLowerCase().includes(needle) ||
-            j.companySlug.toLowerCase().includes(needle) ||
-            j.location.toLowerCase().includes(needle)
+            j.location.toLowerCase().includes(place) &&
+            [j.title, j.companySlug, j.department ?? '', j.location].some((t) => t.toLowerCase().includes(needle))
           );
         }
         return true;
@@ -449,6 +483,18 @@ export const api = {
     }
   },
 
+  /** Every application, for the tracker: the server sends at most 100 at a time. */
+  async listAllApplications(): Promise<{ content: ApplicationSummary[]; isDemo?: boolean }> {
+    const content: ApplicationSummary[] = [];
+    // shortcut: stops at 2,000 so the tracker stays usable; page the table itself past that.
+    for (let page = 0; page < 20; page++) {
+      const res = await api.listApplications({ status: 'ALL', page, size: 100 });
+      content.push(...res.content);
+      if (res.last || res.isDemo) return { content, isDemo: res.isDemo };
+    }
+    return { content };
+  },
+
   async getApplicationDetail(id: string): Promise<ApplicationSummary | null> {
     try {
       return fromServerStatus(
@@ -457,7 +503,24 @@ export const api = {
     } catch (err) {
       if (err instanceof ApiError && err.status === 404) return null;
       if (!canUseDemo(err)) throw err;
-      return demoApplications().find((a) => a.id === id) ?? null;
+      const demo = demoApplications().find((a) => a.id === id);
+      if (!demo) return null;
+      const saved = localStorage.getItem(`${DEMO_ANSWERS_KEY}:${id}`);
+      return { ...demo, screeningAnswers: saved ?? JSON.stringify(DEFAULT_SCREENING_ANSWERS) };
+    }
+  },
+
+  /** Saves the answers the extension types into this job's form. */
+  async saveScreeningAnswers(id: string, answers: ScreeningQuestionAnswer[]): Promise<void> {
+    try {
+      await request<ApplicationSummary>(
+        `/applications/${encodeURIComponent(id)}/screening-answers`,
+        { method: 'PUT', body: JSON.stringify({ answers }) },
+        true
+      );
+    } catch (err) {
+      if (!canUseDemo(err)) throw err;
+      localStorage.setItem(`${DEMO_ANSWERS_KEY}:${id}`, JSON.stringify(answers));
     }
   },
 
